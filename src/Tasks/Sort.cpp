@@ -347,7 +347,7 @@ void HistManager::AddEntry(Triggered_event &buffer)
                 labr_energy_cal_gated->Fill(labr_evt->energy, labr_evt->detectorID);
             } else if (configuration.GetAnalysisParameters().IsBackground(time) ) {
                 alfna_background->Fill(labr_evt->energy, Ex);
-                alfna_background_per_labr->Fill(labr_evt->energy, etot, labr_evt->detectorID);
+                alfna_background_per_labr->Fill(labr_evt->energy, Ex, labr_evt->detectorID);
                 alfna_background_per_labr_per_ring[ringID]->Fill(labr_evt->energy, etot, labr_evt->detectorID);
             }
         }
