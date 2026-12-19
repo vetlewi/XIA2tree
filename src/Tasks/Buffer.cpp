@@ -17,10 +17,7 @@ void Buffer::Run()
 {
     QueueWorker worker(output_queue);
     Entry_t event;
-    while ( !done ){
-        if ( !input_queue.wait_and_pop(event, std::chrono::milliseconds(100)) ) {
-            continue;
-        }
+    while ( input_queue.wait_and_pop(event) ){
         ++entries_processed;
         buffer.push(event);
         if ( buffer.size() > size ){

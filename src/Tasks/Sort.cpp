@@ -108,6 +108,25 @@ HistManager::HistManager(Histograms &histograms, const OCL::UserConfiguration &u
                                { histograms, 5},
                                { histograms, 6},
                                { histograms, 7}}
+        , oscarF_oscarB_coincidence( histograms.Create2D("oscarF_oscarB_coincidence", "Coincidences between strips/pads",
+                                                         32, 0, 32, "OSCAR_F ID", 32, 0, 32, "OSCAR_B ID"))
+        , oscar_ede{ histograms.Create2D("oscarEDE_f05b11", "OSCAR front vs back",
+                                         4096, 0, 65536, "OSCAR back [ch]",
+                                         4096, 0, 65536, "OSCAR front [ch]"),
+                     histograms.Create2D("oscarEDE_f21b27", "OSCAR front vs back",
+                                         4096, 0, 65536, "OSCAR back [ch]",
+                                         4096, 0, 65536, "OSCAR front [ch]"),
+                     histograms.Create2D("oscarEDE_f25b26", "OSCAR front vs back",
+                                          4096, 0, 65536, "OSCAR back [ch]",
+                                          4096, 0, 65536, "OSCAR front [ch]"),
+                     histograms.Create2D("oscarEDE_f22b23", "OSCAR front vs back",
+                                         4096, 0, 65536, "OSCAR back [ch]",
+                                         4096, 0, 65536, "OSCAR front [ch]"),
+                    }
+        , time_f05b15( histograms.Create1D("time_f05b15", "Time oscarF 5 oscarB 15", 6000, -3000, 3000, "Time [ns]") )
+        , time_fb( histograms.Create3D("time_fb", "Time vs front/back", 32, 0, 32, "Front ID",
+                                        32, 0, 32, "Back ID",
+                                        6000, -3000, 3000, "Time [ns]"))
         , ede_spectra{ histograms.Create2D("ede_spectra_f0", "Particle identification, ring 0",
                                            2500, 0, 25000, "E energy [keV]",
                                            1500, 0, 15000, "#Delta E energy [keV]"),
@@ -153,6 +172,78 @@ HistManager::HistManager(Histograms &histograms, const OCL::UserConfiguration &u
         , alfna_background( histograms.Create2D("alfna_background", "Particle - gamma coincidence",
                                                 1500, 0, 15000, "E gamma [keV]",
                                                 1700, -2000, 15000, "Excitation [keV]") )
+        , alfna_prompt_per_labr( histograms.Create3D("alfna_prompt_per_labr", "Particle - gamma coincidence",
+                                                1500, 0, 15000, "E gamma [keV]",
+                                                1700, -2000, 15000, "Excitation [keV]",
+                                                NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID") )
+        , alfna_background_per_labr( histograms.Create3D("alfna_background_per_labr", "Particle - gamma coincidence",
+                                                1500, 0, 15000, "E gamma [keV]",
+                                                1700, -2000, 15000, "Excitation [keV]",
+                                                NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID") )
+        , alfna_prompt_per_labr_per_ring{ histograms.Create3D("alfna_prompt_per_labr_f0", "Particle - gamma coincidence",
+                                            1500, 0, 15000, "E gamma [keV]",
+                                            1700, 0, 17000, "Excitation [keV]",
+                                            NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                         histograms.Create3D("alfna_prompt_per_labr_f1", "Particle - gamma coincidence",
+                                            1500, 0, 15000, "E gamma [keV]",
+                                            1700, 0, 17000, "Excitation [keV]",
+                                            NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                        histograms.Create3D("alfna_prompt_per_labr_f2", "Particle - gamma coincidence",
+                                       1500, 0, 15000, "E gamma [keV]",
+                                       1700, 0, 17000, "Excitation [keV]",
+                                       NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                histograms.Create3D("alfna_prompt_per_labr_f3", "Particle - gamma coincidence",
+                            1500, 0, 15000, "E gamma [keV]",
+                            1700, 0, 17000, "Excitation [keV]",
+                            NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                histograms.Create3D("alfna_prompt_per_labr_f4", "Particle - gamma coincidence",
+                               1500, 0, 15000, "E gamma [keV]",
+                               1700, 0, 17000, "Excitation [keV]",
+                               NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                histograms.Create3D("alfna_prompt_per_labr_f5", "Particle - gamma coincidence",
+                               1500, 0, 15000, "E gamma [keV]",
+                               1700, 0, 17000, "Excitation [keV]",
+                               NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                histograms.Create3D("alfna_prompt_per_labr_f6", "Particle - gamma coincidence",
+                               1500, 0, 15000, "E gamma [keV]",
+                               1700, 0, 17000, "Excitation [keV]",
+                               NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                histograms.Create3D("alfna_prompt_per_labr_f7", "Particle - gamma coincidence",
+                               1500, 0, 15000, "E gamma [keV]",
+                               1700, 0, 17000, "Excitation [keV]",
+                               NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID")}
+        , alfna_background_per_labr_per_ring{ histograms.Create3D("alfna_background_per_labr_f0", "Particle - gamma coincidence",
+                                            1500, 0, 15000, "E gamma [keV]",
+                                            1700, 0, 17000, "Excitation [keV]",
+                                            NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                         histograms.Create3D("alfna_background_per_labr_f1", "Particle - gamma coincidence",
+                                            1500, 0, 15000, "E gamma [keV]",
+                                            1700, 0, 17000, "Excitation [keV]",
+                                            NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                        histograms.Create3D("alfna_background_per_labr_f2", "Particle - gamma coincidence",
+                                       1500, 0, 15000, "E gamma [keV]",
+                                       1700, 0, 17000, "Excitation [keV]",
+                                       NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                histograms.Create3D("alfna_background_per_labr_f3", "Particle - gamma coincidence",
+                            1500, 0, 15000, "E gamma [keV]",
+                            1700, 0, 17000, "Excitation [keV]",
+                            NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                histograms.Create3D("alfna_background_per_labr_f4", "Particle - gamma coincidence",
+                               1500, 0, 15000, "E gamma [keV]",
+                               1700, 0, 17000, "Excitation [keV]",
+                               NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                histograms.Create3D("alfna_background_per_labr_f5", "Particle - gamma coincidence",
+                               1500, 0, 15000, "E gamma [keV]",
+                               1700, 0, 17000, "Excitation [keV]",
+                               NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                histograms.Create3D("alfna_background_per_labr_f6", "Particle - gamma coincidence",
+                               1500, 0, 15000, "E gamma [keV]",
+                               1700, 0, 17000, "Excitation [keV]",
+                               NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"),
+                                histograms.Create3D("alfna_background_per_labr_f7", "Particle - gamma coincidence",
+                               1500, 0, 15000, "E gamma [keV]",
+                               1700, 0, 17000, "Excitation [keV]",
+                               NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID")}
         , ts_ex_above_Sn( histograms.Create2D("ts_ex_above_Sn", "Time spectra (LaBr) above Sn",
                                              30000, -1500, 1500, "Time [ns]",
                                              NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID") )
@@ -204,6 +295,16 @@ void HistManager::AddEntry(Triggered_event &buffer)
         return;
     }
 
+    auto front_entries = buffer.GetDetector(DetectorType::oscarF);
+    auto back_entries = buffer.GetDetector(DetectorType::oscarB);
+
+    for ( auto& front : front_entries ) {
+        for ( auto& back : back_entries ) {
+            double timediff = double(front.timestamp - back.timestamp) + (front.cfdcorr - back.cfdcorr);
+            time_fb->Fill(front.detectorID, back.detectorID, timediff);
+        }
+    }
+
     if ( trigger->type != DetectorType::deDet ) { // All analysis below requires the trigger to be a dE detector
         return;
     }
@@ -240,10 +341,15 @@ void HistManager::AddEntry(Triggered_event &buffer)
                 ts_ex_above_Sn->Fill(time, labr_evt->detectorID);
             if ( configuration.GetAnalysisParameters().IsPrompt(time) ) {
                 alfna_prompt->Fill(labr_evt->energy, Ex);
+                alfna_prompt_per_labr->Fill(labr_evt->energy, Ex, labr_evt->detectorID);
+                alfna_prompt_per_labr_per_ring[ringID]->Fill(labr_evt->energy, etot, labr_evt->detectorID);
                 labr_energy_gated->Fill(labr_evt->adcvalue, labr_evt->detectorID);
                 labr_energy_cal_gated->Fill(labr_evt->energy, labr_evt->detectorID);
-            } else if (configuration.GetAnalysisParameters().IsBackground(time) )
+            } else if (configuration.GetAnalysisParameters().IsBackground(time) ) {
                 alfna_background->Fill(labr_evt->energy, Ex);
+                alfna_background_per_labr->Fill(labr_evt->energy, etot, labr_evt->detectorID);
+                alfna_background_per_labr_per_ring[ringID]->Fill(labr_evt->energy, etot, labr_evt->detectorID);
+            }
         }
         mult_ex->Fill(Ex, coinc);
     }
@@ -261,10 +367,7 @@ Sorter::Sorter(TEventQueue_t &input, const OCL::UserConfiguration &config,
 
 void Sorter::Run() {
     std::pair<std::vector<Entry_t>, int> entries;
-    while ( !done ){
-        if ( !input_queue.wait_and_pop(entries, std::chrono::milliseconds(100)) ) {
-            continue;
-        }
+    while ( input_queue.wait_and_pop(entries) ){
         ++entries_processed;
         if ( entries.first.empty() )
             continue;
