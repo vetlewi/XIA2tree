@@ -18,6 +18,7 @@ struct Entry_t {
 
     unsigned short adcvalue;
     unsigned short cfdvalue;
+    unsigned short address; // Raw channel address, (crate << 8) | (slot << 4) | channel, as XIA_base_t::index()
     long long timestamp;
     bool finishflag; // Pile-up flag
 

@@ -29,7 +29,7 @@ Triggered_event::Triggered_event(const Triggered_event &event)
 
 Triggered_event::Triggered_event(const std::vector<Entry_t> &_entries)
     : entries( _entries )
-    , trigger( {DetectorType::unused, uint16_t(-1), 0, 0, -1, true, -1e9, -1e9, true} )
+    , trigger( {DetectorType::unused, uint16_t(-1), 0, 0, uint16_t(-1), -1, true, -1e9, -1e9, true} )
     , type_bounds{ std::pair{invalid, subvector<Entry_t>{nullptr, nullptr}},
                    std::pair{labr, subvector<Entry_t>{nullptr, nullptr}},
                    std::pair{deDet, subvector<Entry_t>{nullptr, nullptr}},

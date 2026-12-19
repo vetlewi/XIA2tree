@@ -37,7 +37,7 @@ The work is split into several *tasks* connected by lock-free queues and execute
 - **Pipeline tasks**
   - `Task::XIAReader`: reads raw XIA data from disk and produces a stream of `XIA_base_t` pointers.
   - `Task::Calibrator`: converts each raw word into a calibrated `Entry_t` using `OCL::ConfigManager`.
-  - `Task::Buffer`: accumulates and time-sorts hits, then flushes them as large, roughly time-ordered blocks.
+  - `Task::Buffer`: time-orders hits within a small window set by the `time_shift` spread, dropping (and counting) hits that arrive too late.
   - `Task::Splitter`: splits blocks into smaller time-contiguous clusters based on a split-time gap.
   - `Task::Triggers`: constructs events around trigger hits, using coincidence windows and sort type.
   - `Task::MTSort` / `Sorters`: performs analysis on triggered events, fills histograms and optional TTrees, and delegates to user plugins.
@@ -75,6 +75,10 @@ XIAReader  ->  Calibrator  ->  Buffer  ->  Splitter  ->  Triggers  ->  MTSort (x
 ```
 
 - Each arrow represents a concurrent queue.
+- The first hops carry one item per raw entry (`XIAQueue_t`, `EntryQueue_t`). They are `BatchedQueue`s: the producer
+  hands over 1024 items at a time, so the per-item cost of the hand-off (atomics, cache traffic, wake-ups) is paid once per
+  batch. Items reach the consumer when a batch is full or the queue is finished. The later hops carry whole events and
+  use `SPSCBlockingQueue` directly.
 - All tasks run in parallel in a `ThreadPool`, so reading, calibration, event building and histogram filling can overlap.
 
 #### 3. XIAReader: reading raw data
@@ -106,27 +110,23 @@ For each raw XIA word:
      - CFD information and any additional metadata (e.g. QDC).
 3. The resulting `Entry_t` is enqueued for the next stage.
 
-#### 5. Buffer: sorting and chunking hits
+#### 5. Buffer: time-ordering hits
 
 - **Input**: queue of `Entry_t`.
-- **Output**: queue of `std::vector<Entry_t>`.
+- **Output**: queue of time-ordered `Entry_t`.
 
-The buffer stage:
+The raw XIA data stream is already time-ordered. Only the per-channel time calibration (`time_shift`) moves entries relative to each other, by at most the spread of the shifts. The buffer stage:
 
-- Maintains an in-memory buffer of hits.
-- Once the buffer exceeds a configurable size:
-  - Sorts all buffered hits by time (using calibrated/CFD-corrected timestamps).
-  - Searches for a large time gap (e.g. > 50 000 units).
-  - Flushes the earliest part of the buffer as a `std::vector<Entry_t>` to the next stage.
-
-This ensures that hits are more strictly ordered in time and that subsequent steps work with reasonably sized, time-ordered blocks.
+- Keeps entries in a small heap, ordered by calibrated time (timestamp plus CFD correction, in ps).
+- Releases an entry once it is more than a fixed window older than the newest entry seen. The window is the `time_shift` spread from the configuration plus a 100 ns margin, so any entry that can still arrive comes after it.
+- Drops an entry that arrives older than the last released entry, since it can no longer be put in order. Dropped entries are counted per channel and written to the output file's `Metadata` directory: the total as `LateEntriesDropped`, and per crate, module, channel, detector type and detector ID in the `LateEntriesDroppedPerChannel` tree.
 
 #### 6. Splitter: time-gap clustering
 
-- **Input**: queue of `std::vector<Entry_t>` from `Buffer`.
+- **Input**: queue of time-ordered `Entry_t` from `Buffer`.
 - **Output**: queue of `std::vector<Entry_t>`.
 
-Within each incoming vector:
+On the incoming stream:
 
 - The splitter scans neighboring hits and computes time differences.
 - Whenever the gap between hits exceeds the configured split time (`-S`):
