@@ -11,6 +11,7 @@
 #include <Format/xiaformat.h>
 
 #include "SPSCQueue.h"
+#include "BatchedQueue.h"
 #include "SPMCQueue.h"
 
 #define SIZE 16384
@@ -26,8 +27,9 @@ namespace Task {
         ~QueueWorker() { _queue.mark_as_finish(); }
     };
 
-    using XIAQueue_t = SPSCBlockingQueue<const XIA_base_t *, SIZE>;
-    using EntryQueue_t = SPSCBlockingQueue<Entry_t, SIZE>;
+    // One item per raw entry on these hops, so they are batched (see BatchedQueue).
+    using XIAQueue_t = BatchedQueue<const XIA_base_t *>;
+    using EntryQueue_t = BatchedQueue<Entry_t>;
     using EventQueue_t = SPSCBlockingQueue<std::vector<Entry_t>, SIZE>;
     using MCEventQueue_t = SPSCBlockingQueue<std::vector<Entry_t>, SIZE>;
     using TEventQueue_t = SPSCBlockingQueue<std::pair<std::vector<Entry_t>, int>, SIZE>;
