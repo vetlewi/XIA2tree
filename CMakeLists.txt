@@ -53,6 +53,14 @@ CPMAddPackage(
         OPTIONS HWINFO_SHARED OFF HWINFO_STATIC ON
 )
 set_target_properties(hwinfo_cpu hwinfo_battery hwinfo_disk hwinfo_gpu hwinfo_mainboard hwinfo_os hwinfo_ram hwinfo_network PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# The pinned hwinfo relies on standard headers being included transitively
+# (e.g. src/linux/{cpu,disk}.cpp use std::istringstream without <sstream>), which
+# newer libstdc++ (GCC 16) no longer does. Force-include them for the Linux sources.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    foreach(hwinfo_target hwinfo_cpu hwinfo_battery hwinfo_disk hwinfo_gpu hwinfo_mainboard hwinfo_os hwinfo_ram hwinfo_network)
+        target_compile_options(${hwinfo_target} PRIVATE -include sstream -include cstdint -include stdexcept)
+    endforeach()
+endif()
 
 CPMAddPackage(
         NAME cmake-scripts
