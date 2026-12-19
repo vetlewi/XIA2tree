@@ -65,12 +65,19 @@ namespace Task {
         //! Time energy spectra for particles.
         Particle_telescope_t particle_coincidence[NUM_SI_E_DET]; // Sorted by back number
 
+        Histogram2Dp oscarF_oscarB_coincidence;
+        Histogram2Dp oscar_ede[4];
+        Histogram1Dp time_f05b15;
+        Histogram3Dp time_fb;
+
         Histogram2Dp ede_spectra[NUM_SI_DE_TEL];
         Histogram2Dp ede_time;
         Histogram2Dp thickness;
         Histogram2Dp particle_energy;
         Histogram2Dp labr_energy_gated, labr_energy_cal_gated;
         Histogram2Dp alfna_prompt, alfna_background;
+        Histogram3Dp alfna_prompt_per_labr, alfna_background_per_labr;
+        Histogram3Dp alfna_prompt_per_labr_per_ring[NUM_SI_DE_DET], alfna_background_per_labr_per_ring[NUM_SI_DE_DET];
         Histogram2Dp ts_ex_above_Sn;
         Histogram2Dp mult_ex;
         Histogram1Dp chargeIntegrator;

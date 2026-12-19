@@ -7,6 +7,7 @@
 #include <TParameter.h>
 
 #include <string>
+#include <type_traits>
 
 #include <hwinfo/hwinfo.h>
 #include <hwinfo/utils/unit.h>
@@ -41,8 +42,15 @@ bool MetadataWriter::WriteString(const std::string &key, const std::string &valu
 
 template<typename T>
 bool MetadataWriter::WriteNumeric(const std::string &key, const T &value) {
-    TParameter param(key.c_str(), value);
-    return (param.Write() > 0);
+    // ROOT only has dictionaries for signed TParameter types (no unsigned 64-bit),
+    // so store every integer as Long64_t to get the same type on all platforms.
+    if constexpr ( std::is_integral_v<T> && !std::is_same_v<T, bool> ) {
+        TParameter<Long64_t> param(key.c_str(), static_cast<Long64_t>(value));
+        return (param.Write() > 0);
+    } else {
+        TParameter param(key.c_str(), value);
+        return (param.Write() > 0);
+    }
 }
 
 MetadataWriter::MetadataWriter(const char* fname, const char* folder_name, const char* options)
@@ -60,10 +68,13 @@ bool MetadataWriter::WriteSystemInfo() {
     WriteString("CPU.model", cpus[0].modelName());
     WriteNumeric("CPU.physicalCores", cpus[0].numPhysicalCores());
     WriteNumeric("CPU.logicalCores", cpus[0].numLogicalCores());
-    WriteNumeric("CPU.frequency", cpus[0].regularClockSpeed_MHz());
+    // hwinfo reports frequency per core in Hz; keep writing MHz as before.
+    const auto &cores = cpus[0].cores();
+    const std::uint64_t frequency_MHz = cores.empty() ? 0 : cores.front().regular_frequency_hz / 1000000;
+    WriteNumeric("CPU.frequency", frequency_MHz);
 
     hwinfo::Memory memory;
-    WriteNumeric("Memory.totalSize", memory.total_Bytes());
+    WriteNumeric("Memory.totalSize", memory.size());
 
     hwinfo::OS os;
     WriteString("OS.name", os.name());

@@ -17,10 +17,7 @@ void Splitter::Run()
     Entry_t entry;
     std::vector<Entry_t> entries;
     entries.reserve(128);
-    while ( !done ){
-        if ( !input_queue.wait_and_pop(entry, std::chrono::milliseconds(100)) ) {
-            continue;
-        }
+    while ( input_queue.wait_and_pop(entry) ){
         ++entries_processed;
         if (entries.empty()) {
             entries.emplace_back(entry);
@@ -35,6 +32,9 @@ void Splitter::Run()
             entries.emplace_back(entry);
         }
     }
+    // Flush the last group, which no later entry will close.
+    if ( !entries.empty() )
+        output_queue.push(entries);
     output_queue.mark_as_finish();
     is_done = true;
 }

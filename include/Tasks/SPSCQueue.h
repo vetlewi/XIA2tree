@@ -19,6 +19,7 @@ class SPSCBlockingQueue
 public:
     void push(T value)
     {
+        assert(!(tail_.load(std::memory_order_relaxed) & finish_bit) && "push() after mark_as_finish()");
         size_t tail = tail_local_;
 
         if (tail - head_cache_ == Capacity) {
@@ -42,11 +43,13 @@ public:
         size_t head = head_local_;
 
         if (head == tail_cache_) {
-            tail_cache_ = tail_.load(std::memory_order_acquire);
+            size_t tail = tail_.load(std::memory_order_acquire);
+            tail_cache_ = tail & ~finish_bit;
 
             while (head == tail_cache_) {
-                tail_.wait(tail_cache_);
-                tail_cache_ = tail_.load(std::memory_order_acquire);
+                tail_.wait(tail);
+                tail = tail_.load(std::memory_order_acquire);
+                tail_cache_ = tail & ~finish_bit;
             }
         }
 
@@ -64,7 +67,7 @@ public:
         size_t head = head_local_;
 
         if (head == tail_cache_) {
-            tail_cache_ = tail_.load(std::memory_order_acquire);
+            tail_cache_ = tail_.load(std::memory_order_acquire) & ~finish_bit;
 
             if (head == tail_cache_)
                 return false;
@@ -79,10 +82,14 @@ public:
         return true;
     }
 
+    // Blocks until an entry is available or the producer has called mark_as_finish().
+    // Returns false only when the queue is finished AND drained, so a consumer loop
+    // `while (q.wait_and_pop(x)) {...}` processes every entry that was pushed.
     bool wait_and_pop(T& out) {
-        size_t head = head_local_;
+        const size_t head = head_local_;
         while ( true ) {
-            tail_cache_ = tail_.load(std::memory_order_acquire);
+            const size_t tail = tail_.load(std::memory_order_acquire);
+            tail_cache_ = tail & ~finish_bit;
             if (head != tail_cache_) {
                 out = std::move(buffer_[head & mask]);
                 head_local_ = head + 1;
@@ -90,63 +97,29 @@ public:
                 head_.notify_one();
                 return true;
             }
-            if (is_finish)
+            if (tail & finish_bit)
                 return false;
-            tail_.wait(tail_cache_);
-            head = head_local_;
+            // std::atomic::wait() only returns once the value differs from `tail`;
+            // both push() and mark_as_finish() change it, so neither wake-up is lost.
+            tail_.wait(tail);
         }
     }
 
-    // timeout: how long to wait for an entry before failing when the queue is empty.
-    // A value of zero (the default) waits indefinitely. std::atomic::wait() has no
-    // timed overload, so a non-zero timeout is honored by polling in short slices
-    // instead of blocking on tail_.wait(), which lets callers periodically re-check
-    // a "done" flag instead of blocking forever.
-    bool wait_and_pop(T& out, std::chrono::duration<double> timeout = std::chrono::duration<double>::zero()) {
-        size_t head = head_local_;
-        const bool has_timeout = timeout > std::chrono::duration<double>::zero();
-        const auto deadline = has_timeout
-            ? std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(timeout)
-            : std::chrono::steady_clock::time_point{};
-
-        while ( true ) {
-            tail_cache_ = tail_.load(std::memory_order_acquire);
-            if (head != tail_cache_) {
-                out = std::move(buffer_[head & mask]);
-                head_local_ = head + 1;
-                head_.store(head_local_, std::memory_order_release);
-                head_.notify_one();
-                return true;
-            }
-            if (is_finish)
-                return false;
-
-            if (!has_timeout) {
-                tail_.wait(tail_cache_);
-            } else {
-                const auto now = std::chrono::steady_clock::now();
-                if (now >= deadline)
-                    return false;
-
-                constexpr std::chrono::steady_clock::duration poll_interval = std::chrono::milliseconds(10);
-                std::this_thread::sleep_for(std::min(poll_interval, deadline - now));
-            }
-            head = head_local_;
-        }
-    }
-
+    // Called by the producer once it will push no more entries. The finish flag lives
+    // in tail_ itself so that setting it changes the value and wakes a blocked consumer
+    // (notify on an unchanged atomic does not release std::atomic::wait()).
     void mark_as_finish() {
-        is_finish = true;
+        tail_.fetch_or(finish_bit, std::memory_order_release);
         tail_.notify_all();
     }
-    bool is_not_finish() const { return !is_finish; }
+    bool is_not_finish() const { return !(tail_.load(std::memory_order_acquire) & finish_bit); }
     bool empty() {
         size_t head = head_local_;
 
         if (head != tail_cache_)
             return false;
 
-        tail_cache_ = tail_.load(std::memory_order_acquire);
+        tail_cache_ = tail_.load(std::memory_order_acquire) & ~finish_bit;
 
         return head == tail_cache_;
     }
@@ -154,6 +127,8 @@ public:
 private:
 
     static constexpr size_t mask = Capacity - 1;
+    // Top bit of tail_ marks the queue as finished; indices never get near it.
+    static constexpr size_t finish_bit = size_t(1) << (sizeof(size_t) * 8 - 1);
 
     alignas(64) std::atomic<size_t> head_{0};
     alignas(64) std::atomic<size_t> tail_{0};
@@ -167,8 +142,6 @@ private:
     // consumer-local
     size_t head_local_ = 0;
     size_t tail_cache_ = 0;
-
-    std::atomic_bool is_finish = false;
 };
 
 #endif // SPSCQUEUE_H

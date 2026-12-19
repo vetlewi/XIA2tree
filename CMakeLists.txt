@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(XIA2tree VERSION 1.6.0 LANGUAGES C CXX)
+project(XIA2tree VERSION 1.7.0 LANGUAGES C CXX)
 
 # Default to the project version when git information is unavailable
 set(FULL_VERSION "${PROJECT_VERSION}")
@@ -49,10 +49,14 @@ CPMAddPackage(
 CPMAddPackage(
         NAME hwinfo
         GITHUB_REPOSITORY lfreist/hwinfo
-        GIT_TAG 99f45c3b009d4e743c082f7beff53d11e9126ad1
-        OPTIONS HWINFO_SHARED OFF HWINFO_STATIC ON
+        GIT_TAG 88c5072c4a137d54e94c7e712ae28ac284f1dd9b # tag c++17
+        # Only the components MetadataWriter uses (CPU, RAM, OS) are built.
+        OPTIONS "HWINFO_SHARED OFF" "HWINFO_STATIC ON"
+                "HWINFO_BATTERY OFF" "HWINFO_DISK OFF" "HWINFO_GPU OFF"
+                "HWINFO_MAINBOARD OFF" "HWINFO_NETWORK OFF"
+                "BUILD_EXAMPLES OFF" "BUILD_TESTING OFF"
 )
-set_target_properties(hwinfo_cpu hwinfo_battery hwinfo_disk hwinfo_gpu hwinfo_mainboard hwinfo_os hwinfo_ram hwinfo_network PROPERTIES POSITION_INDEPENDENT_CODE ON)
+set_target_properties(hwinfo_cpu hwinfo_os hwinfo_ram PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 CPMAddPackage(
         NAME cmake-scripts
