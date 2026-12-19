@@ -75,6 +75,10 @@ XIAReader  ->  Calibrator  ->  Buffer  ->  Splitter  ->  Triggers  ->  MTSort (x
 ```
 
 - Each arrow represents a concurrent queue.
+- The first hops carry one item per raw entry (`XIAQueue_t`, `EntryQueue_t`). They are `BatchedQueue`s: the producer
+  hands over 1024 items at a time, so the per-item cost of the hand-off (atomics, cache traffic, wake-ups) is paid once per
+  batch. Items reach the consumer when a batch is full or the queue is finished. The later hops carry whole events and
+  use `SPSCBlockingQueue` directly.
 - All tasks run in parallel in a `ThreadPool`, so reading, calibration, event building and histogram filling can overlap.
 
 #### 3. XIAReader: reading raw data
