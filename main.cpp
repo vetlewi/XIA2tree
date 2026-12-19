@@ -24,6 +24,8 @@
 #include "Tools/ProgressUI.h"
 #include "ThreadPool.hpp"
 
+#include <magic_enum.hpp>
+
 #include <TROOT.h>
 #include <TFileMerger.h>
 
@@ -58,7 +60,10 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
 
     Task::XIAReader reader(options.input.value(), &progress, options.len_header.value());
     Task::Calibrator calibrator(cal, reader.GetQueue());
-    Task::Buffer buffer(calibrator.GetQueue());
+    // The raw stream is time-ordered; only the per-channel time_shift reorders entries, by
+    // at most its spread. The margin covers the CFD fraction (measured excess <= 24 ns).
+    constexpr double buffer_margin_ns = 100;
+    Task::Buffer buffer(calibrator.GetQueue(), cal.GetTimeShiftSpread() + buffer_margin_ns);
     Task::Splitter splitter(buffer.GetQueue(), options.SplitTime.value());
     Task::Trigger trigger(splitter.GetQueue(), options.coincidenceTime.value(),
                             options.Trigger.value(), options.sortType.value());
@@ -94,6 +99,14 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
 
     MetadataWriter mdwriter(hist_file.c_str());
     mdwriter.AddProcessedMetadata(pool.GetProcessedData());
+    std::vector<DroppedEntriesMetadata::Channel_t> dropped_channels;
+    for ( const auto &[address, d] : buffer.GetDroppedEntries() ){
+        // Address layout as XIA_base_t::index(): (crate << 8) | (slot << 4) | channel
+        dropped_channels.push_back({address >> 8, (address >> 4) & 0xF, address & 0xF,
+                                    std::string(magic_enum::enum_name(d.type)), d.detectorID,
+                                    static_cast<int64_t>(d.count)});
+    }
+    mdwriter.AddDroppedEntries(dropped_channels);
     mdwriter.Write();
     root_files.push_back(hist_file);
     return root_files;

@@ -12,6 +12,7 @@
 #include <magic_enum.hpp>
 #include <yaml-cpp/yaml.h>
 
+#include <algorithm>
 #include <istream>
 
 #define NUMBER_OF_MODULES_PER_CRATE 16      //! There are 4 bits for denoting module number (slot number)
@@ -167,6 +168,22 @@ ConfigManager ConfigManager::FromFile(const char *file)
 ConfigManager ConfigManager::FromFile(std::istream &s)
 {
     return ConfigManager(YAML::Load(s));
+}
+
+double ConfigManager::GetTimeShiftSpread() const
+{
+    bool any_kept = false;
+    double lowest = 0, highest = 0;
+    for ( const auto &det : dinfo ){
+        if ( !IsKeptType(det.type) )
+            continue;
+        // time_shift is split into whole ns (timestamp_shift) and the fraction (cfd_shift)
+        const double shift = double(det.timestamp_shift) + det.cfd_shift;
+        lowest = any_kept ? std::min(lowest, shift) : shift;
+        highest = any_kept ? std::max(highest, shift) : shift;
+        any_kept = true;
+    }
+    return highest - lowest;
 }
 
 

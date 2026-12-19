@@ -5,6 +5,7 @@
 #include <TFile.h>
 #include <TNamed.h>
 #include <TParameter.h>
+#include <TTree.h>
 
 #include <string>
 #include <type_traits>
@@ -33,6 +34,36 @@ bool ProcessedDataMetadata::exportData() const {
     if (triggeredEventsFound.Write() == 0) return false;
 
     return true;
+}
+
+bool DroppedEntriesMetadata::exportData() const {
+    Long64_t total = 0;
+    for ( const auto &channel : channels )
+        total += channel.dropped;
+    TParameter<Long64_t> totalDropped("LateEntriesDropped", total);
+    if (totalDropped.Write() == 0) return false;
+
+    // One row per channel that had entries dropped (written even when empty, for scripts).
+    Int_t crate, module, channel, detectorID;
+    std::string detectorType;
+    Long64_t dropped;
+    TTree tree("LateEntriesDroppedPerChannel", "Entries dropped by the Buffer for arriving too late to be time-ordered");
+    tree.Branch("crate", &crate, "crate/I");
+    tree.Branch("module", &module, "module/I");
+    tree.Branch("channel", &channel, "channel/I");
+    tree.Branch("detectorType", &detectorType);
+    tree.Branch("detectorID", &detectorID, "detectorID/I");
+    tree.Branch("dropped", &dropped, "dropped/L");
+    for ( const auto &c : channels ){
+        crate = c.crate;
+        module = c.module;
+        channel = c.channel;
+        detectorType = c.detectorType;
+        detectorID = c.detectorID;
+        dropped = c.dropped;
+        tree.Fill();
+    }
+    return (tree.Write() > 0);
 }
 
 bool MetadataWriter::WriteString(const std::string &key, const std::string &value) {
@@ -102,5 +133,6 @@ MetadataWriter::~MetadataWriter() {
 bool MetadataWriter::Write() {
     metaDir->cd();
     if (!processedData.exportData()) return false;
+    if (!droppedEntries.exportData()) return false;
     return (file.Write() > 0);
 }

@@ -81,7 +81,16 @@ namespace OCL {
         static ConfigManager FromFile(std::istream &);
 
         inline bool keep(const XIA_base_t *xia){
-            auto type = dinfo.at(xia->index()).type;
+            return IsKeptType(dinfo.at(xia->index()).type);
+        }
+
+        //! Spread of the time calibration (time_shift) over all kept channels, in ns:
+        //! the largest shift minus the smallest. Calibration can move an entry this far
+        //! relative to the raw, time-ordered stream.
+        [[nodiscard]] double GetTimeShiftSpread() const;
+
+    private:
+        static bool IsKeptType(const DetectorType &type){
             switch ( type ) {
                 case labr:
                 case deDet:
@@ -98,6 +107,7 @@ namespace OCL {
             }
         }
 
+    public:
         inline Entry_t operator()(const XIA_base_t *raw) const
         {
             auto *detector = &dinfo.at(raw->index());
@@ -115,6 +125,7 @@ namespace OCL {
                     static_cast<unsigned short>(detector->detectorID),
                     static_cast<unsigned short>(raw->eventEnergy),
                     static_cast<unsigned short>(raw->cfd_result),
+                    static_cast<unsigned short>(raw->index()),
                     timestamp,
                     raw->finishCode,
                     energy,
