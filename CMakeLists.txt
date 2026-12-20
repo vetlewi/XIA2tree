@@ -20,8 +20,8 @@ find_package(ROOT REQUIRED COMPONENTS RIO Tree Hist)
 
 CPMAddPackage("gh:vetlewi/Histogram@2.0.0")
 
-# Writes the tree and the metadata without ROOT. Until this commit is pushed,
-# configure with -DCPM_NoROOTo_SOURCE=/path/to/NoROOTo.
+# Writes the tree and the metadata without ROOT. To build against a local
+# checkout, configure with -DCPM_NoROOTo_SOURCE=/path/to/NoROOTo.
 CPMAddPackage(
         NAME NoROOTo
         GITHUB_REPOSITORY vetlewi/NoROOTo
