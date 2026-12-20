@@ -5,9 +5,12 @@
 #ifndef TTREEMANAGER_H
 #define TTREEMANAGER_H
 
-#include <TFile.h>
-#include <TTree.h>
-#include <Compression.h>
+#include <noroot/File.h>
+#include <noroot/Tree.h>
+
+#include <algorithm>
+#include <array>
+#include <cstring>
 
 #include <entry.h>
 #include <event.h>
@@ -31,7 +34,7 @@ namespace Task {
         private:
             unsigned short ID;
             bool finishflag;
-            unsigned short adcvalue;
+            unsigned int adcvalue; // stored as Trigger_ADCValue/i
             long long timestamp;
             double energy;
             bool cfdfail;
@@ -41,7 +44,7 @@ namespace Task {
             std::array<uint16_t, TRACE_MAX_LENGTH> trace;
 
         public:
-            explicit TriggerEntry(TTree &tree, const bool& traces);
+            explicit TriggerEntry(noroot::TTree &tree, const bool& traces);
 
             inline void Fill(const Entry_t *trigger)
             {
@@ -53,11 +56,9 @@ namespace Task {
                 cfdfail = trigger->cfdfail;
                 cfdcorr = trigger->cfdcorr;
                 qdc = trigger->qdc;
-                if ( !trigger->trace.empty() && trigger->trace.size() <= TRACE_MAX_LENGTH ) {
-                    memccpy(trace.data(), trigger->trace.data(), TRACE_MAX_LENGTH * sizeof(uint16_t), trigger->trace.size());
-                } else {
-                    memset(trace.data(), 0, TRACE_MAX_LENGTH * sizeof(uint16_t));
-                }
+                trace.fill(0);
+                if ( trigger->trace.size() <= TRACE_MAX_LENGTH )
+                    std::copy(trigger->trace.begin(), trigger->trace.end(), trace.begin());
             }
         };
 
@@ -76,16 +77,18 @@ namespace Task {
             double cfdcorr[MAX_ENTRIES]; //!< CFD correction to the timestamp    */
             unsigned qdc[MAX_ENTRIES][QDC_SIZE]; //!< QDC entries */
             int trace_entries[MAX_ENTRIES]; //!< Number of trace entries */
-            unsigned short trace[MAX_ENTRIES][MAX_ENTRIES]; //!< Trace entries */
+            unsigned short trace[MAX_ENTRIES][TRACE_MAX_LENGTH]; //!< Trace entries */
             //MultiTraceType trace; //!< Traces (if applicable) */
 
         public:
-            DetectorEntries(TTree &tree, const char *base_name, const bool& traces);
+            DetectorEntries(noroot::TTree &tree, const char *base_name, const bool& traces);
 
 
             inline void Fill(const subvector<Entry_t> &entries, const Entry_t *trigger = nullptr){
                 mult = 0;
                 for ( auto &entry : entries ){
+                    if ( mult == MAX_ENTRIES )
+                        break; // the arrays are full
                     ID[mult] = entry.detectorID;
                     finishflag[mult] = entry.finishflag;
                     adcvalue[mult] = entry.adcvalue;
@@ -125,10 +128,14 @@ namespace Task {
     }
 
     namespace ROOT {
+        //! Writes triggered events to the tree "ocl_events" of a file.
+        /*!
+         * The file owns the tree and writes it when it closes; the TTreeManager
+         * holds the values of the current event, so it must live until the last Fill().
+         */
         class TTreeManager {
         private:
-            TFile file;
-            TTree *tree;
+            noroot::TTree &tree;
 
             details::TriggerEntry trigger;
             details::DetectorEntries deDet;
@@ -155,24 +162,17 @@ namespace Task {
         public:
 
 
-            explicit TTreeManager(const char* fname, const bool& traces)
-                : file( TFile(fname, "RECREATE") )
-                , tree( new TTree("ocl_events", "OCL events") )
-                , trigger( *tree, traces )
-                , deDet( *tree, "deDet", traces )
-                , eDet( *tree, "eDet", traces )
-                , ppacDet( *tree, "ppac", traces )
-                , labrDet( *tree, "labr", traces )
-                , qintDet( *tree, "qint", traces )
-                , oscarFDet( *tree, "oscar", traces )
-                , oscarBDet( *tree, "oscarB", traces )
+            TTreeManager(noroot::Directory &directory, const bool& traces)
+                : tree( directory.MakeTree("ocl_events", "OCL events") )
+                , trigger( tree, traces )
+                , deDet( tree, "deDet", traces )
+                , eDet( tree, "eDet", traces )
+                , ppacDet( tree, "ppac", traces )
+                , labrDet( tree, "labr", traces )
+                , qintDet( tree, "qint", traces )
+                , oscarFDet( tree, "oscar", traces )
+                , oscarBDet( tree, "oscarB", traces )
             {
-                tree->SetDirectory(&file);
-            }
-
-            ~TTreeManager(){
-                file.Write();
-                file.Close();
             }
 
             inline void Fill(const Triggered_event &event)
@@ -184,7 +184,7 @@ namespace Task {
                     GetDet(type)->reset();
                     GetDet(type)->Fill(event.GetDetector(type), event.GetTrigger());
                 }
-                tree->Fill();
+                tree.Fill();
             }
         };
     }

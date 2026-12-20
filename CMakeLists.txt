@@ -20,6 +20,14 @@ find_package(ROOT REQUIRED COMPONENTS RIO Tree Hist)
 
 CPMAddPackage("gh:vetlewi/Histogram@2.0.0")
 
+# Writes the tree and the metadata without ROOT. Until this commit is pushed,
+# configure with -DCPM_NoROOTo_SOURCE=/path/to/NoROOTo.
+CPMAddPackage(
+        NAME NoROOTo
+        GITHUB_REPOSITORY vetlewi/NoROOTo
+        GIT_TAG 55165a34df649312b1130aeac6bb659349d2d042
+)
+
 add_library(structopt INTERFACE)
 target_include_directories(structopt
     INTERFACE
@@ -147,6 +155,7 @@ target_link_libraries(XIAfuncs
         OCL::Histogram
         OCL::UserSort
         OCL::metadatawriter
+        NoROOTo::NoROOTo
         indicators::indicators
         structopt
         ROOT::RIO

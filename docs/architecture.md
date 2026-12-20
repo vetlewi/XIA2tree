@@ -44,7 +44,8 @@ The work is split into several *tasks* connected by lock-free queues and execute
 
 - **ROOT integration**
   - `ThreadSafeHistograms` / `OCL::Histogram` (external library): thread-safe histogram container backed by ROOT.
-  - `TTreeManager`: helper for writing triggered events to a ROOT TTree.
+  - `TTreeManager`: writes triggered events to the TTree `ocl_events`, with [NoROOTo](https://github.com/vetlewi/NoROOTo) (no ROOT needed).
+  - `MetadataWriter`: writes counts and system information to the `Metadata` directory, also with NoROOTo.
   - `RootWriter` / `TFileMerger`: write histograms and merge multiple ROOT files into a single output file.
 
 ---
@@ -202,10 +203,9 @@ At the end:
 
 Once all tasks are finished:
 
-1. The shared `ThreadSafeHistograms` are written to the histogram file using `RootWriter`.
-2. If `-t` was requested, each `MTSort` may have produced its own tree file.
-3. All produced ROOT files (histograms and trees) are merged using `TFileMerger` into the final output file specified by `-o`.
-4. Temporary per-thread files are deleted after the merge.
+1. The output file (`-o`) is created with NoROOTo before the sort starts. If `-t` was requested, the sorter fills the tree `ocl_events` in it as events arrive.
+2. After the sort, `MetadataWriter` adds the `Metadata` directory, and the file is closed (which writes the tree).
+3. The histograms are then added to the same file with ROOT, through `RootWriter` (`"UPDATE"`): NoROOTo cannot update an existing file.
 
 The final output is a single ROOT file containing:
 

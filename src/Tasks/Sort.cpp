@@ -356,12 +356,12 @@ void HistManager::AddEntry(Triggered_event &buffer)
 }
 
 Sorter::Sorter(TEventQueue_t &input, const OCL::UserConfiguration &config,
-               const char *tree_name, const bool& keep_traces, const char *user_sort)
+               noroot::Directory *tree_directory, const bool& keep_traces, const char *user_sort)
     : input_queue( input )
     , histograms( )
     , hm( histograms, config, user_sort )
     , userConfig( config )
-    , tree( ( tree_name ) ? new ROOT::TTreeManager(tree_name, keep_traces) : nullptr )
+    , tree( ( tree_directory ) ? new ROOT::TTreeManager(*tree_directory, keep_traces) : nullptr )
 {
 }
 
@@ -384,5 +384,5 @@ void Sorter::Run() {
         }
     }
     is_done = true;
-    tree.reset(nullptr);
+    tree.reset(nullptr); // the file writes the tree when it closes
 }

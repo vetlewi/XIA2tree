@@ -9,6 +9,8 @@
 
 #include "RootInterface/MetadataWriter.h"
 
+#include <noroot/File.h>
+
 #include "Tasks/Tasks.h"
 #include "Tasks/XIAReader.h"
 #include "Tasks/Calibrator.h"
@@ -46,17 +48,11 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
                                                                 options.Trigger.value(),
                                                                 options.sortType.value(), particleRange);
 
-    std::string hist_file;
-    std::string tree_file;
-    std::string conf_file;
+    // The tree (with -t) and the metadata are written with NoROOTo. The histograms are
+    // still written with ROOT, which adds them to the file once NoROOTo has closed it.
+    const std::string output_file = options.output.value();
     std::vector<std::string> root_files;
-    if ( options.tree.value() ) {
-        auto outname = options.output.value();
-        tree_file = outname;
-        hist_file = outname;
-    } else {
-        hist_file = options.output.value();
-    }
+    noroot::File output(output_file);
 
     Task::XIAReader reader(options.input.value(), &progress, options.len_header.value());
     Task::Calibrator calibrator(cal, reader.GetQueue());
@@ -74,7 +70,7 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
         user_sort = options.userSort->c_str();
 
     Task::Sorter sorter(trigger.GetQueue(), userConfig,
-        ( tree_file.empty() ) ? nullptr : tree_file.c_str(), options.keep_traces.value(), user_sort);
+        ( options.tree.value() ) ? &output.Root() : nullptr, options.keep_traces.value(), user_sort);
 
     ThreadPool<std::thread> pool;
     pool.AddTask(&reader);
@@ -90,14 +86,7 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     } catch ( const std::exception &ex ){
         std::cerr << "Got exception: " << ex.what() << std::endl;
     }
-    Histograms &hm = sorter.GetHistograms();
-    if ( options.tree.value() ) {
-        RootWriter::Write(hm, hist_file.c_str(), nullptr, "UPDATE");
-    } else {
-        RootWriter::Write(hm, hist_file.c_str()/*, nullptr, "UPDATE"*/);
-    }
-
-    MetadataWriter mdwriter(hist_file.c_str());
+    MetadataWriter mdwriter(output.Root());
     mdwriter.AddProcessedMetadata(pool.GetProcessedData());
     std::vector<DroppedEntriesMetadata::Channel_t> dropped_channels;
     for ( const auto &[address, d] : buffer.GetDroppedEntries() ){
@@ -108,7 +97,11 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     }
     mdwriter.AddDroppedEntries(dropped_channels);
     mdwriter.Write();
-    root_files.push_back(hist_file);
+    output.Close();
+
+    Histograms &hm = sorter.GetHistograms();
+    RootWriter::Write(hm, output_file.c_str(), nullptr, "UPDATE");
+    root_files.push_back(output_file);
     return root_files;
 }
 

@@ -2,11 +2,11 @@
 // Created by Vetle Wegner Ingeberg on 20/04/2026.
 //
 
-#include <TFile.h>
-#include <TNamed.h>
-#include <TParameter.h>
-#include <TTree.h>
+#include <noroot/File.h>
+#include <noroot/Parameter.h>
+#include <noroot/Tree.h>
 
+#include <cstdint>
 #include <string>
 #include <type_traits>
 
@@ -16,38 +16,30 @@
 #include "MetadataWriter.h"
 #include "version.h"
 
-bool ProcessedDataMetadata::exportData() const {
+// Errors writing to the file are thrown by NoROOTo; false means there was nothing to write.
+
+bool ProcessedDataMetadata::exportData(noroot::Directory &dir) const {
     // Total number of events read from file
     if ( processedData.empty() )
         return false;
-    //auto events_found = processedData[std::string("XIAReader")];
-    TParameter events_found("RawEntries", static_cast<int64_t>(processedData.at("XIAReader")));
-    if (events_found.Write() == 0) return false;
-
-    TParameter entriesDropped("DroppedEvents", static_cast<int64_t>(processedData.at("Buffer")) - static_cast<int64_t>(processedData.at("Calibrator")));
-    if (entriesDropped.Write() == 0) return false;
-
-    TParameter eventsFound("EventsFound",  static_cast<int64_t>(processedData.at("Trigger")));
-    if (eventsFound.Write() == 0) return false;
-
-    TParameter triggeredEventsFound("TriggeredEvents", static_cast<int64_t>(processedData.at("Sorter")));
-    if (triggeredEventsFound.Write() == 0) return false;
-
+    dir.Write(noroot::TParameter<std::int64_t>("RawEntries", static_cast<int64_t>(processedData.at("XIAReader"))));
+    dir.Write(noroot::TParameter<std::int64_t>("DroppedEvents", static_cast<int64_t>(processedData.at("Buffer")) - static_cast<int64_t>(processedData.at("Calibrator"))));
+    dir.Write(noroot::TParameter<std::int64_t>("EventsFound", static_cast<int64_t>(processedData.at("Trigger"))));
+    dir.Write(noroot::TParameter<std::int64_t>("TriggeredEvents", static_cast<int64_t>(processedData.at("Sorter"))));
     return true;
 }
 
-bool DroppedEntriesMetadata::exportData() const {
-    Long64_t total = 0;
+bool DroppedEntriesMetadata::exportData(noroot::Directory &dir) const {
+    std::int64_t total = 0;
     for ( const auto &channel : channels )
         total += channel.dropped;
-    TParameter<Long64_t> totalDropped("LateEntriesDropped", total);
-    if (totalDropped.Write() == 0) return false;
+    dir.Write(noroot::TParameter<std::int64_t>("LateEntriesDropped", total));
 
     // One row per channel that had entries dropped (written even when empty, for scripts).
-    Int_t crate, module, channel, detectorID;
-    std::string detectorType;
-    Long64_t dropped;
-    TTree tree("LateEntriesDroppedPerChannel", "Entries dropped by the Buffer for arriving too late to be time-ordered");
+    int32_t crate, module, channel, detectorID;
+    std::string detectorType; // stored as a C string (detectorType/C)
+    int64_t dropped;
+    auto &tree = dir.MakeTree("LateEntriesDroppedPerChannel", "Entries dropped by the Buffer for arriving too late to be time-ordered");
     tree.Branch("crate", &crate, "crate/I");
     tree.Branch("module", &module, "module/I");
     tree.Branch("channel", &channel, "channel/I");
@@ -63,12 +55,13 @@ bool DroppedEntriesMetadata::exportData() const {
         dropped = c.dropped;
         tree.Fill();
     }
-    return (tree.Write() > 0);
+    tree.Write(); // now, while the branch variables exist
+    return true;
 }
 
 bool MetadataWriter::WriteString(const std::string &key, const std::string &value) {
-    TNamed obj(key.c_str(), value.c_str());
-    return (obj.Write() > 0);
+    metaDir.Write(noroot::TNamed(key, value));
+    return true;
 }
 
 template<typename T>
@@ -76,21 +69,16 @@ bool MetadataWriter::WriteNumeric(const std::string &key, const T &value) {
     // ROOT only has dictionaries for signed TParameter types (no unsigned 64-bit),
     // so store every integer as Long64_t to get the same type on all platforms.
     if constexpr ( std::is_integral_v<T> && !std::is_same_v<T, bool> ) {
-        TParameter<Long64_t> param(key.c_str(), static_cast<Long64_t>(value));
-        return (param.Write() > 0);
+        metaDir.Write(noroot::TParameter<std::int64_t>(key, static_cast<std::int64_t>(value)));
     } else {
-        TParameter param(key.c_str(), value);
-        return (param.Write() > 0);
+        metaDir.Write(noroot::TParameter<T>(key, value));
     }
+    return true;
 }
 
-MetadataWriter::MetadataWriter(const char* fname, const char* folder_name, const char* options)
-    : file(fname, options)
-    , metaDir( file.GetDirectory(folder_name) )
+MetadataWriter::MetadataWriter(noroot::Directory &parent, const char* folder_name)
+    : metaDir( parent.Mkdir(folder_name) )
 {
-    if ( !metaDir ) {
-        metaDir = file.mkdir(folder_name);
-    }
 }
 
 bool MetadataWriter::WriteSystemInfo() {
@@ -125,14 +113,10 @@ bool MetadataWriter::WriteSystemInfo() {
     return true;
 }
 
-MetadataWriter::~MetadataWriter() {
-    Write();
-    file.Close();
-}
-
 bool MetadataWriter::Write() {
-    metaDir->cd();
-    if (!processedData.exportData()) return false;
-    if (!droppedEntries.exportData()) return false;
-    return (file.Write() > 0);
+    if ( written )
+        return true;
+    written = true;
+    if (!processedData.exportData(metaDir)) return false;
+    return droppedEntries.exportData(metaDir);
 }

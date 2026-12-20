@@ -34,7 +34,7 @@ need to captialize the first three letters.
 The minimum hardware requirements are 8 GB of memory and a CPU with at least 6 cores will be advantageous, although not strictly necessary.
 
 ## Building from source
-The `XIA2tree` project has a minimal number of dependencies. You only need `ROOT` and `CMake` installed on your computer.
+The `XIA2tree` project has a minimal number of dependencies. You only need `ROOT` and `CMake` installed on your computer. The tree and the metadata are written with [NoROOTo](https://github.com/vetlewi/NoROOTo), which CMake downloads; the histograms still need ROOT.
 
 To build:
 
