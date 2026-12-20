@@ -28,8 +28,6 @@
 
 #include <magic_enum.hpp>
 
-#include <TROOT.h>
-#include <TFileMerger.h>
 
 std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progress)
 {
@@ -48,8 +46,7 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
                                                                 options.Trigger.value(),
                                                                 options.sortType.value(), particleRange);
 
-    // The tree (with -t) and the metadata are written with NoROOTo. The histograms are
-    // still written with ROOT, which adds them to the file once NoROOTo has closed it.
+    // The tree (with -t), the metadata and the histograms all go into one file.
     const std::string output_file = options.output.value();
     std::vector<std::string> root_files;
     noroot::File output(output_file);
@@ -97,35 +94,16 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     }
     mdwriter.AddDroppedEntries(dropped_channels);
     mdwriter.Write();
-    output.Close();
 
     Histograms &hm = sorter.GetHistograms();
-    RootWriter::Write(hm, output_file.c_str(), nullptr, "UPDATE");
+    RootWriter::Write(hm, output.Root());
+    output.Close();
     root_files.push_back(output_file);
     return root_files;
 }
 
-void MergeFiles(std::string &output_file, const std::vector<std::string> &files)
-{
-    {
-        TFileMerger merger;
-        merger.OutputFile(output_file.c_str());
-        for (auto &file: files) {
-            merger.AddFile(file.c_str(), true);
-        }
-        merger.Merge();
-    }
-    // We can now delete all the files
-    for ( auto &file : files ){
-        std::cout << "Deleting file " << file << std::endl;
-        system(std::string("rm " + file).c_str());
-    }
-}
-
 int main(int argc, char *argv[])
 {
-    ROOT::EnableThreadSafety();
-    //ROOT::EnableImplicitMT();
     CLI::Options options;
     try {
         options = CLI::ParseCLA(argc, argv);
@@ -133,14 +111,7 @@ int main(int argc, char *argv[])
         return 1; // Error
     }
     ProgressUI progress;
+    // RunSort writes everything into one file; there is nothing to merge.
     auto files = RunSort(options, progress);
-    if ( files.size() == 1 ) // Do nothing. No files to merge.
-        return 0;
-    else if ( files.size() > 1 ) {
-        auto spinner = progress.FinishSort(options.output.value());
-        MergeFiles(options.output.value(), files);
-        spinner.Finish();
-    } else if ( files.empty() )
-        return 1;
-    return 0;
+    return ( files.empty() ) ? 1 : 0;
 }

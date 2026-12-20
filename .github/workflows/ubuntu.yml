@@ -24,39 +24,17 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Set up Homebrew
-        id: set-up-homebrew
-        uses: Homebrew/actions/setup-homebrew@main
-
-      - name: Cache Homebrew Bundler RubyGems
-        id: cache
-        uses: actions/cache@v5
-        with:
-          path: ${{ steps.set-up-homebrew.outputs.gems-path }}
-          key: ${{ runner.os }}-rubygems-${{ steps.set-up-homebrew.outputs.gems-hash }}
-          restore-keys: ${{ runner.os }}-rubygems-
-
-      - name: Install Homebrew Bundler RubyGems
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: brew install-bundler-gems
-
       #- uses: actions/cache@v4
       #  with:
       #    path: "**/cpm_modules"
       #    key: ${{ github.workflow }}-cpm-modules-${{ hashFiles('**/CMakeLists.txt', '**/*.cmake') }}
 
-      - name: Install ROOT
-        run: brew install root
+      # zlib for NoROOTo, which writes the ROOT files; zstd is optional.
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y zlib1g-dev libzstd-dev
 
-      # Homebrew's ROOT is built with Homebrew's GCC and needs its newer libstdc++;
-      # building with the runner's system GCC fails to link against libHist.so etc.
       - name: configure
-        run: |
-          GCC_BIN="$(brew --prefix gcc)/bin"
-          GCC_VER="$(ls "$GCC_BIN" | sed -n 's/^g++-\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)"
-          cmake -S. -Bbuild -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_C_COMPILER="$GCC_BIN/gcc-$GCC_VER" \
-            -DCMAKE_CXX_COMPILER="$GCC_BIN/g++-$GCC_VER"
+        run: cmake -S. -Bbuild -DCMAKE_BUILD_TYPE=Debug
 
       - name: build
         run: cmake --build build -j

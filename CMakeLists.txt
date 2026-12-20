@@ -4,10 +4,13 @@ project(XIA2tree VERSION 1.7.0 LANGUAGES C CXX)
 # Default to the project version when git information is unavailable
 set(FULL_VERSION "${PROJECT_VERSION}")
 
+# Every target, the user sort plugins included, is C++20 (this used to come from ROOT's targets).
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 option(ENABLE_TESTS "Build and register tests" OFF)
 option(ENABLE_SANITIZERS "Enable all sanetizers on binary" OFF)
 
-list(APPEND CMAKE_PREFIX_PATH $ENV{ROOTSYS})
 include(cmake/CPM.cmake)
 include(cmake/GitVersion.cmake)
 get_version_from_git()
@@ -16,16 +19,22 @@ get_version_from_git()
 CPMAddPackage("gh:TheLartians/PackageProject.cmake@1.13.0")
 
 find_package(Threads REQUIRED)
-find_package(ROOT REQUIRED COMPONENTS RIO Tree Hist)
-
-CPMAddPackage("gh:vetlewi/Histogram@2.0.0")
-
-# Writes the tree and the metadata without ROOT. To build against a local
-# checkout, configure with -DCPM_NoROOTo_SOURCE=/path/to/NoROOTo.
+# NoROOTo writes the output file (tree, metadata and histograms); ROOT is not needed.
+# Added before Histogram, which needs NoROOTo 0.2.0, so that both use this commit.
+# To build against local checkouts, configure with -DCPM_NoROOTo_SOURCE=/path/to/NoROOTo
+# and -DCPM_Histogram_SOURCE=/path/to/Histogram.
 CPMAddPackage(
         NAME NoROOTo
+        VERSION 0.2.0
         GITHUB_REPOSITORY vetlewi/NoROOTo
-        GIT_TAG 55165a34df649312b1130aeac6bb659349d2d042
+        GIT_TAG 755e562081c2607151a9c34320d80026b3fc9e1e
+)
+
+CPMAddPackage(
+        NAME Histogram
+        VERSION 3.0.0
+        GITHUB_REPOSITORY vetlewi/Histogram
+        GIT_TAG f343da08f38f1a173f83f4ede25b0dfd4f8f42eb
 )
 
 add_library(structopt INTERFACE)
@@ -158,8 +167,6 @@ target_link_libraries(XIAfuncs
         NoROOTo::NoROOTo
         indicators::indicators
         structopt
-        ROOT::RIO
-        ROOT::Tree
         yaml-cpp::yaml-cpp
         magic_enum::magic_enum
 )
