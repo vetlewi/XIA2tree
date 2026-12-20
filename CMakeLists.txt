@@ -34,7 +34,7 @@ CPMAddPackage(
         NAME Histogram
         VERSION 3.0.0
         GITHUB_REPOSITORY vetlewi/Histogram
-        GIT_TAG 9592004b9359b9601d9c68210457ab2cd034c6fe
+        GIT_TAG v3.0.0
 )
 
 add_library(structopt INTERFACE)
