@@ -25,7 +25,6 @@
  *   - C++ version
  *   - Architecture
  *   - Command line options
- *   - ROOT version
  *   - Calibration data
  *   - Calibration coefficients
  *   - User sort code (Preferably embed the code?)

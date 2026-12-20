@@ -9,6 +9,8 @@
 
 #include "RootInterface/MetadataWriter.h"
 
+#include <noroot/File.h>
+
 #include "Tasks/Tasks.h"
 #include "Tasks/XIAReader.h"
 #include "Tasks/Calibrator.h"
@@ -26,8 +28,6 @@
 
 #include <magic_enum.hpp>
 
-#include <TROOT.h>
-#include <TFileMerger.h>
 
 std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progress)
 {
@@ -46,17 +46,10 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
                                                                 options.Trigger.value(),
                                                                 options.sortType.value(), particleRange);
 
-    std::string hist_file;
-    std::string tree_file;
-    std::string conf_file;
+    // The tree (with -t), the metadata and the histograms all go into one file.
+    const std::string output_file = options.output.value();
     std::vector<std::string> root_files;
-    if ( options.tree.value() ) {
-        auto outname = options.output.value();
-        tree_file = outname;
-        hist_file = outname;
-    } else {
-        hist_file = options.output.value();
-    }
+    noroot::File output(output_file);
 
     Task::XIAReader reader(options.input.value(), &progress, options.len_header.value());
     Task::Calibrator calibrator(cal, reader.GetQueue());
@@ -74,7 +67,7 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
         user_sort = options.userSort->c_str();
 
     Task::Sorter sorter(trigger.GetQueue(), userConfig,
-        ( tree_file.empty() ) ? nullptr : tree_file.c_str(), options.keep_traces.value(), user_sort);
+        ( options.tree.value() ) ? &output.Root() : nullptr, options.keep_traces.value(), user_sort);
 
     ThreadPool<std::thread> pool;
     pool.AddTask(&reader);
@@ -90,14 +83,7 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     } catch ( const std::exception &ex ){
         std::cerr << "Got exception: " << ex.what() << std::endl;
     }
-    Histograms &hm = sorter.GetHistograms();
-    if ( options.tree.value() ) {
-        RootWriter::Write(hm, hist_file.c_str(), nullptr, "UPDATE");
-    } else {
-        RootWriter::Write(hm, hist_file.c_str()/*, nullptr, "UPDATE"*/);
-    }
-
-    MetadataWriter mdwriter(hist_file.c_str());
+    MetadataWriter mdwriter(output.Root());
     mdwriter.AddProcessedMetadata(pool.GetProcessedData());
     std::vector<DroppedEntriesMetadata::Channel_t> dropped_channels;
     for ( const auto &[address, d] : buffer.GetDroppedEntries() ){
@@ -108,31 +94,16 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     }
     mdwriter.AddDroppedEntries(dropped_channels);
     mdwriter.Write();
-    root_files.push_back(hist_file);
-    return root_files;
-}
 
-void MergeFiles(std::string &output_file, const std::vector<std::string> &files)
-{
-    {
-        TFileMerger merger;
-        merger.OutputFile(output_file.c_str());
-        for (auto &file: files) {
-            merger.AddFile(file.c_str(), true);
-        }
-        merger.Merge();
-    }
-    // We can now delete all the files
-    for ( auto &file : files ){
-        std::cout << "Deleting file " << file << std::endl;
-        system(std::string("rm " + file).c_str());
-    }
+    Histograms &hm = sorter.GetHistograms();
+    RootWriter::Write(hm, output.Root());
+    output.Close();
+    root_files.push_back(output_file);
+    return root_files;
 }
 
 int main(int argc, char *argv[])
 {
-    ROOT::EnableThreadSafety();
-    //ROOT::EnableImplicitMT();
     CLI::Options options;
     try {
         options = CLI::ParseCLA(argc, argv);
@@ -140,14 +111,7 @@ int main(int argc, char *argv[])
         return 1; // Error
     }
     ProgressUI progress;
+    // RunSort writes everything into one file; there is nothing to merge.
     auto files = RunSort(options, progress);
-    if ( files.size() == 1 ) // Do nothing. No files to merge.
-        return 0;
-    else if ( files.size() > 1 ) {
-        auto spinner = progress.FinishSort(options.output.value());
-        MergeFiles(options.output.value(), files);
-        spinner.Finish();
-    } else if ( files.empty() )
-        return 1;
-    return 0;
+    return ( files.empty() ) ? 1 : 0;
 }

@@ -4,10 +4,13 @@ project(XIA2tree VERSION 1.7.0 LANGUAGES C CXX)
 # Default to the project version when git information is unavailable
 set(FULL_VERSION "${PROJECT_VERSION}")
 
+# Every target, the user sort plugins included, is C++20 (this used to come from ROOT's targets).
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 option(ENABLE_TESTS "Build and register tests" OFF)
 option(ENABLE_SANITIZERS "Enable all sanetizers on binary" OFF)
 
-list(APPEND CMAKE_PREFIX_PATH $ENV{ROOTSYS})
 include(cmake/CPM.cmake)
 include(cmake/GitVersion.cmake)
 get_version_from_git()
@@ -16,9 +19,23 @@ get_version_from_git()
 CPMAddPackage("gh:TheLartians/PackageProject.cmake@1.13.0")
 
 find_package(Threads REQUIRED)
-find_package(ROOT REQUIRED COMPONENTS RIO Tree Hist)
+# NoROOTo writes the output file (tree, metadata and histograms); ROOT is not needed.
+# Added before Histogram, which uses the same version.
+# To build against local checkouts, configure with -DCPM_NoROOTo_SOURCE=/path/to/NoROOTo
+# and -DCPM_Histogram_SOURCE=/path/to/Histogram.
+CPMAddPackage(
+        NAME NoROOTo
+        VERSION 0.3.0
+        GITHUB_REPOSITORY vetlewi/NoROOTo
+        GIT_TAG v0.3.0
+)
 
-CPMAddPackage("gh:vetlewi/Histogram@2.0.0")
+CPMAddPackage(
+        NAME Histogram
+        VERSION 3.0.0
+        GITHUB_REPOSITORY vetlewi/Histogram
+        GIT_TAG v3.0.0
+)
 
 add_library(structopt INTERFACE)
 target_include_directories(structopt
@@ -147,10 +164,9 @@ target_link_libraries(XIAfuncs
         OCL::Histogram
         OCL::UserSort
         OCL::metadatawriter
+        NoROOTo::NoROOTo
         indicators::indicators
         structopt
-        ROOT::RIO
-        ROOT::Tree
         yaml-cpp::yaml-cpp
         magic_enum::magic_enum
 )

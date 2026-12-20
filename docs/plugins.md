@@ -191,7 +191,7 @@ Key points:
 - Link against:
   - `OCL::UserSort` (for the `UserSort` interface).
   - `XIAfuncs` (core data structures and helpers).
-  - `OCL::Histogram` (for thread-safe histograms and ROOT integration).
+  - `OCL::Histogram` (for thread-safe histograms, written to the ROOT file).
 - Optionally link additional dependencies you need (e.g. `zstr` for compressed input).
 
 After building, you will typically get a file like:

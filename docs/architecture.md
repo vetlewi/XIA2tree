@@ -22,7 +22,7 @@ The work is split into several *tasks* connected by lock-free queues and execute
 ### Main components
 
 - **Executable**
-  - `XIA2tree` (`main.cpp`): parses command line options, loads configuration, constructs the pipeline, runs all tasks in parallel, and writes/merges ROOT output.
+  - `XIA2tree` (`main.cpp`): parses command line options, loads configuration, constructs the pipeline, runs all tasks in parallel, and writes the ROOT output file.
 
 - **Configuration and calibration**
   - `OCL::ConfigManager`: owns the detector mapping (crate/slot/channel → detector type + ID) and calibration coefficients.
@@ -42,9 +42,10 @@ The work is split into several *tasks* connected by lock-free queues and execute
   - `Task::Triggers`: constructs events around trigger hits, using coincidence windows and sort type.
   - `Task::MTSort` / `Sorters`: performs analysis on triggered events, fills histograms and optional TTrees, and delegates to user plugins.
 
-- **ROOT integration**
-  - `ThreadSafeHistograms` / `OCL::Histogram` (external library): thread-safe histogram container backed by ROOT.
-  - `TTreeManager`: helper for writing triggered events to a ROOT TTree.
+- **ROOT output** (written with NoROOTo, without ROOT)
+  - `ThreadSafeHistograms` / `OCL::Histogram` (external library): thread-safe histogram container; its `RootWriter` writes the histograms to the ROOT file.
+  - `TTreeManager`: writes triggered events to the TTree `ocl_events`, with [NoROOTo](https://github.com/vetlewi/NoROOTo) (no ROOT needed).
+  - `MetadataWriter`: writes counts and system information to the `Metadata` directory, also with NoROOTo.
   - `RootWriter` / `TFileMerger`: write histograms and merge multiple ROOT files into a single output file.
 
 ---
@@ -198,14 +199,13 @@ At the end:
 - `HistManager::Flush()` is called to flush any buffered histograms.
 - `UserSortManager::Flush()` is called to allow plugins to finish and write their results.
 
-#### 9. ROOT output and file merging
+#### 9. ROOT output
 
 Once all tasks are finished:
 
-1. The shared `ThreadSafeHistograms` are written to the histogram file using `RootWriter`.
-2. If `-t` was requested, each `MTSort` may have produced its own tree file.
-3. All produced ROOT files (histograms and trees) are merged using `TFileMerger` into the final output file specified by `-o`.
-4. Temporary per-thread files are deleted after the merge.
+1. The output file (`-o`) is created with NoROOTo before the sort starts. If `-t` was requested, the sorter fills the tree `ocl_events` in it as events arrive.
+2. After the sort, `MetadataWriter` adds the `Metadata` directory, and `RootWriter` (from the Histogram package) the histograms, as TH1D, TH2D and TH3D.
+3. The file is closed, which writes the tree. ROOT is not used.
 
 The final output is a single ROOT file containing:
 
@@ -220,8 +220,7 @@ The pipeline is designed for high throughput on multi-core machines:
 
 - Each task (reader, calibrator, buffer, splitter, triggers, and each sorter) runs in its own thread.
 - Lock-free queues are used between stages to minimize contention.
-- ROOT thread safety is enabled so that multiple threads can interact with histograms safely.
-- When writing trees, each sorter writes to a separate ROOT file that is merged later, avoiding contention on a single TTree.
+- Histograms are filled through `ThreadSafeHistograms`, so several threads can fill them safely.
 
 ---
 

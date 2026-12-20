@@ -10,12 +10,11 @@
 #include <string>
 #include <vector>
 
-#include <TFile.h>
-#include <TDirectory.h>
+namespace noroot { class Directory; }
 
 struct ProcessedDataMetadata {
     std::map<std::string, size_t> processedData;
-    bool exportData() const;
+    bool exportData(noroot::Directory &dir) const;
 };
 
 //! Entries the Buffer dropped because they arrived too late to be put in time order.
@@ -30,13 +29,14 @@ struct DroppedEntriesMetadata {
     };
     std::vector<Channel_t> channels;
     //! Writes the total (LateEntriesDropped) and a per-channel tree (LateEntriesDroppedPerChannel).
-    bool exportData() const;
+    bool exportData(noroot::Directory &dir) const;
 };
 
+//! Writes metadata about the sort into a directory ("Metadata") of an output file.
 class MetadataWriter {
 private:
-    TFile file;
-    TDirectory *metaDir;
+    noroot::Directory &metaDir;
+    bool written = false;
 
     ProcessedDataMetadata processedData;
     DroppedEntriesMetadata droppedEntries;
@@ -49,11 +49,12 @@ private:
     bool WriteSystemInfo();
 
 public:
-    MetadataWriter(const char* fname, const char* folder_name="Metadata", const char* options="UPDATE");
-    ~MetadataWriter();
+    //! Write into the subdirectory folder_name of parent (made if needed).
+    explicit MetadataWriter(noroot::Directory &parent, const char* folder_name="Metadata");
 
     void AddProcessedMetadata(const std::map<std::string, size_t>& map){ processedData = {map};}
     void AddDroppedEntries(const std::vector<DroppedEntriesMetadata::Channel_t>& channels){ droppedEntries = {channels}; }
+    //! Write the metadata added so far. Only the first call writes.
     bool Write();
 
 };
