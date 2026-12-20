@@ -20,21 +20,21 @@ CPMAddPackage("gh:TheLartians/PackageProject.cmake@1.13.0")
 
 find_package(Threads REQUIRED)
 # NoROOTo writes the output file (tree, metadata and histograms); ROOT is not needed.
-# Added before Histogram, which needs NoROOTo 0.2.0, so that both use this commit.
+# Added before Histogram, which uses the same version.
 # To build against local checkouts, configure with -DCPM_NoROOTo_SOURCE=/path/to/NoROOTo
 # and -DCPM_Histogram_SOURCE=/path/to/Histogram.
 CPMAddPackage(
         NAME NoROOTo
-        VERSION 0.2.0
+        VERSION 0.3.0
         GITHUB_REPOSITORY vetlewi/NoROOTo
-        GIT_TAG 755e562081c2607151a9c34320d80026b3fc9e1e
+        GIT_TAG v0.3.0
 )
 
 CPMAddPackage(
         NAME Histogram
         VERSION 3.0.0
         GITHUB_REPOSITORY vetlewi/Histogram
-        GIT_TAG f343da08f38f1a173f83f4ede25b0dfd4f8f42eb
+        GIT_TAG 9592004b9359b9601d9c68210457ab2cd034c6fe
 )
 
 add_library(structopt INTERFACE)
