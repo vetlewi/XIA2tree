@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(XIA2tree VERSION 1.8.1 LANGUAGES C CXX)
+project(XIA2tree VERSION 1.9.0 LANGUAGES C CXX)
 
 # Default to the project version when git information is unavailable
 set(FULL_VERSION "${PROJECT_VERSION}")
@@ -25,16 +25,16 @@ find_package(Threads REQUIRED)
 # and -DCPM_Histogram_SOURCE=/path/to/Histogram.
 CPMAddPackage(
         NAME NoROOTo
-        VERSION 0.3.0
+        VERSION 0.4.0
         GITHUB_REPOSITORY vetlewi/NoROOTo
-        GIT_TAG v0.3.0
+        GIT_TAG v0.4.0
 )
 
 CPMAddPackage(
         NAME Histogram
-        VERSION 3.0.0
+        VERSION 3.1.0
         GITHUB_REPOSITORY vetlewi/Histogram
-        GIT_TAG v3.0.0
+        GIT_TAG v3.1.0
 )
 
 add_library(structopt INTERFACE)
