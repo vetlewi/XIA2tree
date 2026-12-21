@@ -7,6 +7,7 @@ set(TEST_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_particle_range.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_tasks_parallel_end.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_tasks_buffer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_tasks_singles.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_tasks_splitter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_tasks_triggers.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_config_manager.cpp

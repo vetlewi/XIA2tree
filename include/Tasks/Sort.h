@@ -29,13 +29,12 @@ namespace Task {
     {
         Histogram2Dp time;
         Histogram2Dp time_CFDfail;
-        Histogram2Dp energy;
-        Histogram2Dp energy_cal;
         Histogram1Dp mult;
 
         Detector_Histograms_t(Histograms &hist, const std::string &name, const size_t &num);
 
-        void Fill(const Entry_t &word);
+        //! Time (relative to start) and multiplicity spectra; the energy spectra are singles,
+        //! filled by Task::Singles.
         void Fill(const subvector<Entry_t> &subvec,
                   const Entry_t *start = nullptr);
 
@@ -80,7 +79,6 @@ namespace Task {
         Histogram3Dp alfna_prompt_per_labr_per_ring[NUM_SI_DE_DET], alfna_background_per_labr_per_ring[NUM_SI_DE_DET];
         Histogram2Dp ts_ex_above_Sn;
         Histogram2Dp mult_ex;
-        Histogram1Dp chargeIntegrator;
         UserSortManager userSort;
 
         Detector_Histograms_t *GetSpec(const DetectorType &type);

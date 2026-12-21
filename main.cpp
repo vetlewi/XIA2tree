@@ -15,8 +15,7 @@
 #include "Tasks/XIAReader.h"
 #include "Tasks/Calibrator.h"
 #include "Tasks/Buffer.h"
-#include "Tasks/Buffer.h"
-#include "Tasks/Splitter.h"
+#include "Tasks/Singles.h"
 #include "Tasks/Splitter.h"
 #include "Tasks/Trigger.h"
 #include "Tasks/Sort.h"
@@ -57,7 +56,9 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     // at most its spread. The margin covers the CFD fraction (measured excess <= 24 ns).
     constexpr double buffer_margin_ns = 100;
     Task::Buffer buffer(calibrator.GetQueue(), cal.GetTimeShiftSpread() + buffer_margin_ns);
-    Task::Splitter splitter(buffer.GetQueue(), options.SplitTime.value());
+    // Singles see every time-ordered entry once, before grouping and triggering.
+    Task::Singles singles(buffer.GetQueue(), userConfig);
+    Task::Splitter splitter(singles.GetQueue(), options.SplitTime.value());
     Task::Trigger trigger(splitter.GetQueue(), options.coincidenceTime.value(),
                             options.Trigger.value(), options.sortType.value());
 
@@ -73,6 +74,7 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     pool.AddTask(&reader);
     pool.AddTask(&calibrator);
     pool.AddTask(&buffer);
+    pool.AddTask(&singles);
     pool.AddTask(&splitter);
     pool.AddTask(&trigger);
     pool.AddTask(&sorter);
@@ -95,8 +97,8 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     mdwriter.AddDroppedEntries(dropped_channels);
     mdwriter.Write();
 
-    Histograms &hm = sorter.GetHistograms();
-    RootWriter::Write(hm, output.Root());
+    RootWriter::Write(singles.GetHistograms(), output.Root());
+    RootWriter::Write(sorter.GetHistograms(), output.Root());
     output.Close();
     root_files.push_back(output_file);
     return root_files;
