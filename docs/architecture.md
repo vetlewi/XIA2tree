@@ -38,6 +38,7 @@ The work is split into several *tasks* connected by lock-free queues and execute
   - `Task::XIAReader`: reads raw XIA data from disk and produces a stream of `XIA_base_t` pointers.
   - `Task::Calibrator`: converts each raw word into a calibrated `Entry_t` using `OCL::ConfigManager`.
   - `Task::Buffer`: time-orders hits within a small window set by the `time_shift` spread, dropping (and counting) hits that arrive too late.
+  - `Task::Singles`: fills the singles energy spectra and the charge integrator spectrum from every entry once, and passes the entries on unchanged.
   - `Task::Splitter`: splits blocks into smaller time-contiguous clusters based on a split-time gap.
   - `Task::Triggers`: constructs events around trigger hits, using coincidence windows and sort type.
   - `Task::MTSort` / `Sorters`: performs analysis on triggered events, fills histograms and optional TTrees, and delegates to user plugins.
@@ -72,7 +73,7 @@ The following sections describe the flow in order, referencing the main tasks an
 The processing pipeline is built from tasks connected by lock-free queues:
 
 ```text
-XIAReader  ->  Calibrator  ->  Buffer  ->  Splitter  ->  Triggers  ->  MTSort (xN)
+XIAReader  ->  Calibrator  ->  Buffer  ->  Singles  ->  Splitter  ->  Triggers  ->  MTSort (xN)
 ```
 
 - Each arrow represents a concurrent queue.
@@ -122,9 +123,22 @@ The raw XIA data stream is already time-ordered. Only the per-channel time calib
 - Releases an entry once it is more than a fixed window older than the newest entry seen. The window is the `time_shift` spread from the configuration plus a 100 ns margin, so any entry that can still arrive comes after it.
 - Drops an entry that arrives older than the last released entry, since it can no longer be put in order. Dropped entries are counted per channel and written to the output file's `Metadata` directory: the total as `LateEntriesDropped`, and per crate, module, channel, detector type and detector ID in the `LateEntriesDroppedPerChannel` tree.
 
-#### 6. Splitter: time-gap clustering
+#### 6. Singles: singles spectra
 
 - **Input**: queue of time-ordered `Entry_t` from `Buffer`.
+- **Output**: the same entries, unchanged and in the same order.
+
+Singles sees every entry exactly once, before grouping and triggering. For LaBr, ΔE, E, PPAC and OSCAR front and back it fills
+the raw (`energy_<det>`) and calibrated (`energy_cal_<det>`) energy spectra against detector ID, and it counts the charge
+integrator (`qint`) entries per second of timestamp in `chargeIntegrator`. These are true singles: every entry is counted once,
+whether or not it ends up in a triggered event.
+
+Entry filters (pileup, CFD failures, bad channels) belong in this stage, after the spectra are filled and before the entry is
+passed on, so the Splitter groups only the entries that are kept and no extra queue hop is needed.
+
+#### 7. Splitter: time-gap clustering
+
+- **Input**: queue of time-ordered `Entry_t` from `Singles`.
 - **Output**: queue of `std::vector<Entry_t>`.
 
 On the incoming stream:
@@ -136,7 +150,7 @@ On the incoming stream:
 
 These clusters are small, time-contiguous groups of hits that are convenient for event building.
 
-#### 7. Triggers: building events
+#### 8. Triggers: building events
 
 - **Input**: queue of `std::vector<Entry_t>` from `Splitter`.
 - **Output**: queue of `std::pair<std::vector<Entry_t>, int>` (the event and trigger index).
@@ -168,7 +182,7 @@ Each event is represented as:
 - A vector of `Entry_t` hits.
 - An integer index pointing to the trigger hit inside that vector (or `-1` when there is no single trigger).
 
-#### 8. MTSort and HistManager: analysis and histograms
+#### 9. MTSort and HistManager: analysis and histograms
 
 - **Input**: queue of `Triggered_event` objects from the trigger stage.
 - **Output**: filled histograms and, optionally, a TTree.
@@ -183,7 +197,7 @@ Each event is represented as:
   - Pulls events from the shared event queue.
   - Uses `HistManager` to:
     - Fill:
-      - Per-detector histograms (time, energy, multiplicity).
+      - Per-detector histograms (time relative to the trigger, multiplicity). The energy spectra are singles, filled by `Task::Singles`.
       - ΔE–E plots and particle identification histograms.
       - Excitation-energy vs gamma-energy matrices.
       - Gated prompt/background spectra.
@@ -199,7 +213,7 @@ At the end:
 - `HistManager::Flush()` is called to flush any buffered histograms.
 - `UserSortManager::Flush()` is called to allow plugins to finish and write their results.
 
-#### 9. ROOT output
+#### 10. ROOT output
 
 Once all tasks are finished:
 
