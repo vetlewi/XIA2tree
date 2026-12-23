@@ -10,9 +10,9 @@
 using namespace Task;
 
 Detector_Histograms_t::Detector_Histograms_t(Histograms &hm, const std::string &name, const size_t &num)
-    : time( hm.Create2D(std::string("time_"+name), std::string("Time spectra "+name), 30000, -1500, 1500, "Time [ns]", num, 0, num, std::string(name+" ID")) )
-    , time_CFDfail( hm.Create2D(std::string("time_"+name+"_CFDfail"), std::string("Time spectra"+name+" CFD fail"), 30000, -1500, 1500, "Time [ns]", num, 0, num, std::string(name+" ID")) )
-    , mult( hm.Create1D(std::string("mult_"+name), std::string("Multiplicity " + name), 128, 0, 128, "Multiplicity") )
+    : time( hm.Create2D(std::string("time_"+name), std::string("Time spectra "+name), 30000, -1500, 1500, "Time [ns]", num, 0, num, std::string(name+" ID"), "coincidence/"+name) )
+    , time_CFDfail( hm.Create2D(std::string("time_"+name+"_CFDfail"), std::string("Time spectra"+name+" CFD fail"), 30000, -1500, 1500, "Time [ns]", num, 0, num, std::string(name+" ID"), "coincidence/"+name) )
+    , mult( hm.Create1D(std::string("mult_"+name), std::string("Multiplicity " + name), 128, 0, 128, "Multiplicity", "coincidence/"+name) )
 {}
 
 void Detector_Histograms_t::Fill(const subvector<Entry_t> &subvec,
@@ -98,24 +98,24 @@ HistManager::HistManager(Histograms &histograms, const OCL::UserConfiguration &u
                                { histograms, 6},
                                { histograms, 7}}
         , oscarF_oscarB_coincidence( histograms.Create2D("oscarF_oscarB_coincidence", "Coincidences between strips/pads",
-                                                         32, 0, 32, "OSCAR_F ID", 32, 0, 32, "OSCAR_B ID"))
+                                                         32, 0, 32, "OSCAR_F ID", 32, 0, 32, "OSCAR_B ID", "coincidence"))
         , oscar_ede{ histograms.Create2D("oscarEDE_f05b11", "OSCAR front vs back",
                                          4096, 0, 65536, "OSCAR back [ch]",
-                                         4096, 0, 65536, "OSCAR front [ch]"),
+                                         4096, 0, 65536, "OSCAR front [ch]", "coincidence"),
                      histograms.Create2D("oscarEDE_f21b27", "OSCAR front vs back",
                                          4096, 0, 65536, "OSCAR back [ch]",
-                                         4096, 0, 65536, "OSCAR front [ch]"),
+                                         4096, 0, 65536, "OSCAR front [ch]", "coincidence"),
                      histograms.Create2D("oscarEDE_f25b26", "OSCAR front vs back",
                                           4096, 0, 65536, "OSCAR back [ch]",
-                                          4096, 0, 65536, "OSCAR front [ch]"),
+                                          4096, 0, 65536, "OSCAR front [ch]", "coincidence"),
                      histograms.Create2D("oscarEDE_f22b23", "OSCAR front vs back",
                                          4096, 0, 65536, "OSCAR back [ch]",
-                                         4096, 0, 65536, "OSCAR front [ch]"),
+                                         4096, 0, 65536, "OSCAR front [ch]", "coincidence"),
                     }
-        , time_f05b15( histograms.Create1D("time_f05b15", "Time oscarF 5 oscarB 15", 6000, -3000, 3000, "Time [ns]") )
+        , time_f05b15( histograms.Create1D("time_f05b15", "Time oscarF 5 oscarB 15", 6000, -3000, 3000, "Time [ns]", "coincidence") )
         , time_fb( histograms.Create3D("time_fb", "Time vs front/back", 32, 0, 32, "Front ID",
                                         32, 0, 32, "Back ID",
-                                        6000, -3000, 3000, "Time [ns]"))
+                                        6000, -3000, 3000, "Time [ns]", "coincidence"))
         , ede_spectra{ histograms.Create2D("ede_spectra_f0", "Particle identification, ring 0",
                                            2500, 0, 25000, "E energy [keV]",
                                            1500, 0, 15000, "#Delta E energy [keV]"),

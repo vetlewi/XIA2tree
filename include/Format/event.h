@@ -92,4 +92,10 @@ public:
     [[nodiscard]] std::pair<std::vector<Entry_t>, std::vector<Entry_t>> GetTrap(const size_t &ringNo) const;
 };
 
+//! Event of the entries (copied), with the trigger at index `trigger`, or none if it is negative.
+inline Triggered_event BuildEvent(const std::vector<Entry_t> &entries, int trigger)
+{
+    return ( trigger < 0 ) ? Triggered_event(entries) : Triggered_event(entries, entries[trigger]);
+}
+
 #endif //XIA2TREE_EVENT_H

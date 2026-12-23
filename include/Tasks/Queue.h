@@ -40,6 +40,7 @@ namespace Task {
     using TEventQueue_t = SPSCBlockingQueue<std::pair<std::vector<Entry_t>, int>, SIZE>;
     using MTEventQueue_t = SPSCBlockingQueue<std::pair<std::vector<Entry_t>, int>, SIZE>;
 #endif
+    using TriggeredQueue_t = BatchedQueue<Triggered_event, 64, 64>; // Coincidence -> ParticleAnalysis
     //using MTEventQueue_t = moodycamel::BlockingConcurrentQueue<std::pair<std::vector<Entry_t>, int>>;
 }
 

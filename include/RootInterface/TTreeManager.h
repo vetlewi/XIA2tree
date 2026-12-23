@@ -162,8 +162,8 @@ namespace Task {
         public:
 
 
-            TTreeManager(noroot::Directory &directory, const bool& traces)
-                : tree( directory.MakeTree("ocl_events", "OCL events") )
+            TTreeManager(noroot::Directory &directory, const bool& traces, const char *title = "OCL events")
+                : tree( directory.MakeTree("ocl_events", title) )
                 , trigger( tree, traces )
                 , deDet( tree, "deDet", traces )
                 , eDet( tree, "eDet", traces )

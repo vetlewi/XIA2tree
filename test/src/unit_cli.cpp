@@ -43,7 +43,14 @@ TEST_CASE("CLI: defaults are set") {
 
     CHECK(opt.coincidenceTime.value() == doctest::Approx(1500.0));
     CHECK(opt.SplitTime.value() == doctest::Approx(1500.0));
-    CHECK(opt.tree.value() == false);
+    CHECK(opt.tree.value() == CLI::tree_type::none);
     CHECK(opt.sortType.value() == CLI::sort_type::coincidence);
 }
 
+TEST_CASE("CLI: the tree can hold all or only the filtered events") {
+    for (const auto &[arg, expected] : {std::pair{"all", CLI::tree_type::all}, std::pair{"filtered", CLI::tree_type::filtered}}) {
+        CAPTURE(arg);
+        const char* argv[] = {"XIA2tree", "-i", "f.lmd", "-o", "out.root", "-t", arg};
+        CHECK(CLI::ParseCLA(7, const_cast<char**>(argv)).tree.value() == expected);
+    }
+}

@@ -35,7 +35,7 @@ std::ostream &operator<<(std::ostream &os, const Options &opt)
     os << "\tCoincidence time: " << opt.coincidenceTime.value() << " ns\n";
     os << "\tSplit time: " << opt.SplitTime.value() << " ns\n";
 
-    os << "\tBuild tree: " << std::boolalpha << opt.tree.value() << "\n";
+    os << "\tBuild tree: " << magic_enum::enum_name(opt.tree.value()) << "\n";
     os << "\tWrite traces to tree: " << std::boolalpha << opt.keep_traces.value() << "\n";
     os << "\tSort type: " << magic_enum::enum_name(opt.sortType.value()) << "\n";
     os << "\tTrigger: " << magic_enum::enum_name(opt.Trigger.value()) << "\n";

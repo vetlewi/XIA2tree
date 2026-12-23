@@ -18,10 +18,10 @@ This will:
 - Use the YAML configuration/calibration file given with `-C`.
 - Write all histograms to `output.root`.
 
-To also write all selected events to a TTree in the output file, add the `-t` flag:
+To also write all events to a TTree in the output file, add `-t all`:
 
 ```bash
-XIA2tree -i data/*.data -o run1.root -C cal/LaBr250MHz.yaml -t
+XIA2tree -i data/*.data -o run1.root -C cal/LaBr250MHz.yaml -t all
 ```
 
 ---
@@ -34,7 +34,6 @@ The full CLI is:
 USAGE: XIA2tree [FLAGS] [OPTIONS]
 
 FLAGS:
-    -t, --tree
     -k, --keep_traces
 
 OPTIONS:
@@ -43,6 +42,7 @@ OPTIONS:
     -C, --CalibrationFile <CalibrationFile>
     -R, --RangeFile <RangeFile>
     -u, --userSort <userSort>
+    -t, --tree <tree>
     -c, --coincidenceTime <coincidenceTime>
     -S, --SplitTime <SplitTime>
     -s, --sortType <sortType>
@@ -62,8 +62,7 @@ OPTIONS:
 
 - **`-o`, `--output <output>`**
   - Base name of the output ROOT file.
-  - If `-t` is not set, this is the final ROOT file that will contain all histograms.
-  - If `-t` is set, internal temporary files may be used, but the final merged file is still named from `-o`.
+  - It holds the histograms, the metadata and, with `-t`, the tree.
 
 - **`-C`, `--CalibrationFile <CalibrationFile>`**
   - YAML file describing the DAQ setup, detector mapping and calibration coefficients.
@@ -80,11 +79,16 @@ OPTIONS:
   - The library must implement the `UserSort` interface and export a factory function (see `docs/plugins.md`).
 
 - **`-t`, `--tree`**
-  - If set, XIA2tree writes a ROOT TTree containing one entry per selected event.
-  - This is useful when you need to re-analyze events in ROOT or apply different selections later.
+  - Which events to write to the TTree `ocl_events`, one entry per event:
+    - `none` (default): no tree.
+    - `all`: every event from the trigger step. With `-s gap`, these are the groups of hits from the splitter (`-T any` keeps
+      all of them; another trigger type keeps the groups with a hit of that type). Use this to apply other selections later.
+    - `filtered`: only useful particle–gamma events, as selected by the particle analysis: a ΔE trigger with a good CFD, exactly one
+      ΔE and one E hit in that telescope, inside the particle gate, and at least one LaBr hit in the prompt or background time gate.
+  - The title of the tree says which of the two it holds.
 
 - **`-k`, `--keep_traces`**
-  - Only active together with `-t`.
+  - Only active together with `-t all` or `-t filtered`.
   - If set, XIA2tree will include traces, if available in the raw file, in the ROOT TTree.
   - Note that this option will significantly increase processing time and should only be used if you intend to preserve the trace data.
 
@@ -329,15 +333,15 @@ root [1] .L CalibrateLaBrL.C
 ```
 3) Run the `calibrateSpectra` function on the time alignment spectra:
 ```bash
-root [2] calibrateSpectra(time_labr)
+root [2] calibrateSpectra(_file0->Get<TH2>("coincidence/labr/time_labr"))
 ```
 
 ```bash
-root [3] calibrateSpectra(time_si_de)
+root [3] calibrateSpectra(_file0->Get<TH2>("coincidence/si_de/time_si_de"))
 ```
 and 
 ```bash
-root [4] calibrateSpectra(time_si_e)
+root [4] calibrateSpectra(_file0->Get<TH2>("coincidence/si_e/time_si_e"))
 ```
 Each will give back a list of time alignment coefficients.
 Make sure that your reference detector have its coefficient set to zero. If `labr`, set first value to zero.
@@ -358,7 +362,7 @@ XIA2tree \
   -c 800 \
   -S 2000 \
   -s coincidence \
-  -t
+  -t all
 ```
 
 - `-T deDet`: use the front ΔE detectors as trigger.
@@ -403,7 +407,7 @@ Depending on options and configuration, the final ROOT file typically contains:
   - Prompt/background gamma vs excitation matrices.
   - Additional histograms defined by user sorting plugins (if enabled).
 
-- **TTree** (if `-t` is set):
+- **TTree** (with `-t all` or `-t filtered`):
   - A tree where each entry corresponds to one `Triggered_event`.
   - Branches reflect the per-hit information (e.g. detector type, ID, energy, time).
   - Exact branch layout is determined by `TTreeManager` and may evolve, but it always contains enough information to reconstruct events offline.
@@ -413,6 +417,13 @@ To inspect the output:
 ```bash
 root run1.root
 ```
+
+Histograms are grouped in directories, with one subdirectory per detector type (`labr`, `si_de`, `si_e`, `ppac`, `oscarF`, `oscarB`):
+
+- `singles/<det>/`: energy spectra, e.g. `singles/labr/energy_cal_labr`. The charge integrator is `singles/chargeIntegrator`.
+- `coincidence/<det>/`: calibrated energy, time relative to the trigger and multiplicity of the hits in events, e.g.
+  `coincidence/labr/time_labr`.
+- Top level: particle and particle–gamma histograms, and those of a user sort that gives no path.
 
 Then use ROOT’s browser or C++/Python interfaces to explore histograms and tree entries.
 

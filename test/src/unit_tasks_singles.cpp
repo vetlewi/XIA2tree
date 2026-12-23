@@ -149,7 +149,7 @@ TEST_CASE("Singles: entries with a CFD fail fill only the _cfdfail spectra") {
     CHECK(run.passed.size() == 5); // still passed on to the next task
 }
 
-TEST_CASE("Singles: spectra keep the names, binning and detector axes the Sorter used") {
+TEST_CASE("Singles: spectra have the expected names, binning, detector axes and directories") {
     SinglesRun run({}, all_detectors);
     auto &hist = run.singles->GetHistograms();
     for (const auto &[type, num] : all_detectors) {
@@ -165,9 +165,12 @@ TEST_CASE("Singles: spectra keep the names, binning and detector axes the Sorter
             CHECK(energy_cal->GetAxisX().GetBinCount() == 16384);
             CHECK(energy->GetAxisY().GetBinCount() == num);
             CHECK(energy_cal->GetAxisY().GetBinCount() == num);
+            CHECK(energy->GetPath() == "singles/" + name);
+            CHECK(energy_cal->GetPath() == "singles/" + name);
         }
     }
     CHECK(hist.GetAll2D().size() == 4 * all_detectors.size());
+    CHECK(hist.Find1D("chargeIntegrator")->GetPath() == "singles");
 }
 
 TEST_CASE("Singles: detector types left out of the counts get no spectra but still pass") {

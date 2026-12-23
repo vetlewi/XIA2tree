@@ -136,6 +136,8 @@ whether or not it ends up in a triggered event.
 Entries where the CFD failed go into separate spectra, `energy_<det>_cfdfail` and `energy_cal_<det>_cfdfail`, and are not in
 `energy_<det>` and `energy_cal_<det>`. Add the two to get the spectrum of all entries.
 
+The spectra are written to the directory `singles/<det>` of the output file, and `chargeIntegrator` to `singles`.
+
 Entry filters (pileup, CFD failures, bad channels) belong in this stage, after the spectra are filled and before the entry is
 passed on, so the Splitter groups only the entries that are kept and no extra queue hop is needed.
 
@@ -195,12 +197,11 @@ Each event is represented as:
 - `Sorters` owns:
   - A shared `ThreadSafeHistograms` instance used across analysis threads.
   - One or more `MTSort` workers, each running in its own thread.
-  - Optional per-thread ROOT files for trees when `-t` is enabled.
 - Each `MTSort`:
   - Pulls events from the shared event queue.
   - Uses `HistManager` to:
     - Fill:
-      - Per-detector histograms (time relative to the trigger, multiplicity). The energy spectra are singles, filled by `Task::Singles`.
+      - Per-detector histograms (time relative to the trigger, multiplicity). The energy spectra are singles, filled by `Task::Singles`. Written to `coincidence/<det>` in the output file.
       - ΔE–E plots and particle identification histograms.
       - Excitation-energy vs gamma-energy matrices.
       - Gated prompt/background spectra.
@@ -208,7 +209,6 @@ Each event is represented as:
     - Compute quantities such as:
       - Particle thickness via `ParticleRange`.
       - Excitation energy via the analysis parameters.
-  - Optionally writes each selected event into a TTree via `TTreeManager` if `-t` is set.
   - Delegates to the `UserSortManager` to allow user-defined plugins to inspect and analyze each event.
 
 At the end:
@@ -216,11 +216,25 @@ At the end:
 - `HistManager::Flush()` is called to flush any buffered histograms.
 - `UserSortManager::Flush()` is called to allow plugins to finish and write their results.
 
+##### Where the tree is written
+
+With `-t`, a tree writer (`Tasks/TreeWriter.h`), in its own thread, is put in one of two places:
+
+```text
+-t all        Trigger  ->  EventTreeWriter  ->  Coincidence  ->  ParticleAnalysis
+-t filtered   Trigger  ->  Coincidence  ->  ParticleAnalysis  ->  FilteredTreeWriter
+-t none       Trigger  ->  Coincidence  ->  ParticleAnalysis
+```
+
+`Coincidence` and `ParticleAnalysis` fill their histograms and also work as filters: only events that pass go on. `Coincidence`
+drops events whose trigger failed the CFD; `ParticleAnalysis` keeps only useful particle–gamma events (see `-t` in `docs/usage.md`).
+`EventTreeWriter` writes every event and passes it on unchanged.
+
 #### 10. ROOT output
 
 Once all tasks are finished:
 
-1. The output file (`-o`) is created with NoROOTo before the sort starts. If `-t` was requested, the sorter fills the tree `ocl_events` in it as events arrive.
+1. The output file (`-o`) is created with NoROOTo before the sort starts. With `-t`, a tree writer fills the tree `ocl_events` in it as events arrive.
 2. After the sort, `MetadataWriter` adds the `Metadata` directory, and `RootWriter` (from the Histogram package) the histograms, as TH1D, TH2D and TH3D.
 3. The file is closed, which writes the tree. ROOT is not used.
 

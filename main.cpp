@@ -20,6 +20,8 @@
 #include "Tasks/Trigger.h"
 #include "Tasks/Sort.h"
 #include "Tasks/Coincidence.h"
+#include "Tasks/ParticleAnalysis.h"
+#include "Tasks/TreeWriter.h"
 #include <chrono>
 #include <cstdlib>
 //#include "Tasks/MTSort.h"
@@ -78,36 +80,64 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
         user_sort = options.userSort->c_str();
 
     // Prototype switches, for timing the split of the sorter:
-    //   XIA_MODE    = sorter (default, as before) | chain (split, one thread) | threads (split, two threads)
-    //   XIA_FILTER  : set to pass only dE triggered events on to the particle part
+    //   XIA_MODE    = chain (default: split, one thread) | threads (split, two threads) | sorter (as before the split)
     //   XIA_NOWRITE : set to skip writing the histograms
     // Build with -DBATCH_EVENTS to hand over events in batches (Queue.h).
     const char *mode_c = std::getenv("XIA_MODE");
-    const std::string mode = mode_c ? mode_c : "sorter";
-    auto *tree_dir = ( options.tree.value() ) ? &output.Root() : nullptr;
-    const bool traces = options.keep_traces.value();
+    const std::string mode = mode_c ? mode_c : "chain";
+    if ( mode != "chain" && mode != "threads" && mode != "sorter" ){
+        std::cerr << "Unknown XIA_MODE " << mode << std::endl;
+        return {};
+    }
+    const auto tree_type = options.tree.value();
+    if ( mode == "sorter" && tree_type == CLI::tree_type::filtered ){
+        std::cerr << "The Sorter does not filter events: -t filtered needs XIA_MODE chain or threads." << std::endl;
+        return {};
+    }
+    if ( mode != "sorter" && user_sort ){
+        std::cerr << "User sorting (-u) is only run by the Sorter: set XIA_MODE=sorter." << std::endl;
+        return {};
+    }
+
+    // What follows the trigger. The tree writer, if any, is right after the trigger (all events)
+    // or at the end (only the events that pass the filters).
     std::vector<std::unique_ptr<Task::Base>> analysis;
     std::vector<Histograms *> analysis_histograms;
     Histograms chained_histograms;
     std::unique_ptr<Task::ParticleHistograms> chained;
+    const bool traces = options.keep_traces.value();
+
+    Task::TEventQueue_t *events = &trigger.GetQueue();
+    if ( tree_type == CLI::tree_type::all ){
+        auto t = std::make_unique<Task::EventTreeWriter>(*events, output.Root(), traces);
+        events = &t->GetQueue();
+        analysis.push_back(std::move(t));
+    }
+
     if ( mode == "sorter" ){
-        auto s = std::make_unique<Task::Sorter>(trigger.GetQueue(), userConfig, tree_dir, traces, user_sort);
+        auto s = std::make_unique<Task::Sorter>(*events, userConfig, nullptr, traces, user_sort);
         analysis_histograms = {&s->GetHistograms()};
         analysis.push_back(std::move(s));
-    } else if ( mode == "chain" ){
-        chained = std::make_unique<Task::ParticleHistograms>(chained_histograms, userConfig);
-        auto c = std::make_unique<Task::Coincidence>(trigger.GetQueue(), userConfig, tree_dir, traces, user_sort, chained.get());
-        analysis_histograms = {&c->GetHistograms(), &chained_histograms};
-        analysis.push_back(std::move(c));
-    } else if ( mode == "threads" ){
-        auto c = std::make_unique<Task::Coincidence>(trigger.GetQueue(), userConfig, tree_dir, traces, user_sort);
-        auto p = std::make_unique<Task::ParticleAnalysis>(c->GetQueue(), userConfig);
-        analysis_histograms = {&c->GetHistograms(), &p->GetHistograms()};
-        analysis.push_back(std::move(c));
-        analysis.push_back(std::move(p));
     } else {
-        std::cerr << "Unknown XIA_MODE " << mode << std::endl;
-        return {};
+        if ( mode == "chain" )
+            chained = std::make_unique<Task::ParticleHistograms>(chained_histograms, userConfig);
+        auto c = std::make_unique<Task::Coincidence>(*events, userConfig, chained.get());
+        Task::Coincidence *coincidence = c.get();
+        Task::ParticleAnalysis *particle = nullptr;
+        analysis_histograms = {&c->GetHistograms()};
+        analysis.push_back(std::move(c));
+        if ( mode == "threads" ){
+            auto p = std::make_unique<Task::ParticleAnalysis>(coincidence->GetQueue(), userConfig);
+            particle = p.get();
+            analysis_histograms.push_back(&p->GetHistograms());
+            analysis.push_back(std::move(p));
+        } else {
+            analysis_histograms.push_back(&chained_histograms);
+        }
+        if ( tree_type == CLI::tree_type::filtered ){
+            auto &passed = particle ? particle->GetQueue() : coincidence->GetQueue();
+            analysis.push_back(std::make_unique<Task::FilteredTreeWriter>(passed, output.Root(), traces));
+        }
     }
 
     const auto t_start = std::chrono::steady_clock::now();

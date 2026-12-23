@@ -32,22 +32,23 @@ Singles::Singles(EntryQueue_t &input, const DetectorCounts_t &num_detectors)
     , output_queue( )
     , histograms( )
     , spectra( )
-    , chargeIntegrator( histograms.Create1D("chargeIntegrator", "Charge integrator", 86400, 0, 86400, "Time [ns]") )
+    , chargeIntegrator( histograms.Create1D("chargeIntegrator", "Charge integrator", 86400, 0, 86400, "Time [ns]", "singles") )
 {
     for ( const auto &[type, num] : num_detectors ){
         const char *name_c = SpectrumName(type);
         if ( !name_c )
             continue;
         const std::string name(name_c);
+        const std::string path = "singles/"+name; // directory in the output file
         auto &s = spectra[type];
         s.energy = histograms.Create2D("energy_"+name, "Energy spectra "+name,
-                                       65536, 0, 65536, "Energy [ch]", num, 0, num, name+" ID");
+                                       65536, 0, 65536, "Energy [ch]", num, 0, num, name+" ID", path);
         s.energy_cfdfail = histograms.Create2D("energy_"+name+"_cfdfail", "Energy spectra "+name+" CFD fail",
-                                       65536, 0, 65536, "Energy [ch]", num, 0, num, name+" ID");
+                                       65536, 0, 65536, "Energy [ch]", num, 0, num, name+" ID", path);
         s.energy_cal = histograms.Create2D("energy_cal_"+name, "energy spectra "+name+" (cal)",
-                                           16384, 0, 16384, "Energy [keV]", num, 0, num, name+" ID");
+                                           16384, 0, 16384, "Energy [keV]", num, 0, num, name+" ID", path);
         s.energy_cfdfail_cal = histograms.Create2D("energy_cal_"+name+"_cfdfail", "energy spectra "+name+" CFD fail (cal)",
-                                           16384, 0, 16384, "Energy [keV]", num, 0, num, name+" ID");
+                                           16384, 0, 16384, "Energy [keV]", num, 0, num, name+" ID", path);
     }
 }
 

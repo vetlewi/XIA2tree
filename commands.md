@@ -12,4 +12,4 @@ To sort data with no calibration - use `config.yml`. For time alignment:
 `-o`: Output file
 `-s`: Sort type (time, coincidence, gap)
 `-C`: Configuration file
-`-t`: Indicates if the program should output a tree
+`-t`: Which events to write to a tree (`none`, `all`, `filtered`)
