@@ -26,6 +26,7 @@ namespace Task {
      * once, before any grouping or triggering. For each detector type it fills the raw
      * (energy_<det>) and calibrated (energy_cal_<det>) energy spectra against detector ID,
      * and it counts the charge integrator (qint) entries over time (chargeIntegrator).
+     * Entries with a CFD fail fill energy_<det>_cfdfail and energy_cal_<det>_cfdfail instead.
      *
      * Entry filters (pileup, CFD failures, bad channels) belong right after the spectra are
      * filled, before the entry is passed on, so the Splitter groups only what is kept.

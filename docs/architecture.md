@@ -133,6 +133,9 @@ the raw (`energy_<det>`) and calibrated (`energy_cal_<det>`) energy spectra agai
 integrator (`qint`) entries per second of timestamp in `chargeIntegrator`. These are true singles: every entry is counted once,
 whether or not it ends up in a triggered event.
 
+Entries where the CFD failed go into separate spectra, `energy_<det>_cfdfail` and `energy_cal_<det>_cfdfail`, and are not in
+`energy_<det>` and `energy_cal_<det>`. Add the two to get the spectrum of all entries.
+
 Entry filters (pileup, CFD failures, bad channels) belong in this stage, after the spectra are filled and before the entry is
 passed on, so the Splitter groups only the entries that are kept and no extra queue hop is needed.
 
