@@ -36,6 +36,8 @@ The minimum hardware requirements are 8 GB of memory and a CPU with at least 6 c
 ## Building from source
 The `XIA2tree` project has a minimal number of dependencies. You only need `CMake`, a C++20 compiler and zlib installed on your computer; ROOT is not needed. The output files are ordinary ROOT files, written with [NoROOTo](https://github.com/vetlewi/NoROOTo), which CMake downloads.
 
+Install zstd as well if you can (`brew install zstd`, or `libzstd-dev` on Debian/Ubuntu): the output files are then compressed with zstd, which writes faster and makes much smaller files (for a typical run, 4 MB instead of 108 MB). Without zstd they are compressed with zlib. ROOT reads zstd-compressed files from version 6.20; [uproot](https://github.com/scikit-hep/uproot5) needs the `zstandard` Python package (`pip install zstandard`).
+
 To build:
 
 1. Download the software (from git):
