@@ -10,8 +10,9 @@ distribution and architecture, each in its own clean container:
 - `build.sh` installs the build dependencies, builds, runs the unit tests and writes the package to `dist/`.
 - `test.sh` installs the package from `dist/` and checks that `XIA2tree` starts.
 
-On pull requests and `main` the packages are kept as workflow artifacts. When a GitHub release is
-published they are added to it, together with `SHA256SUMS`.
+The workflow runs when a GitHub release is published, and adds the packages and `SHA256SUMS` to the
+release's files. To try a change to the packaging, start it by hand on a branch (Actions → Packages →
+Run workflow); the packages are then only kept as workflow artifacts.
 
 ## Building a package locally
 

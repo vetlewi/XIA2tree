@@ -1,15 +1,10 @@
 name: Packages
 
 # Builds .deb and .rpm packages, each in a container of the distribution it is for, and installs
-# each one in a second, clean container. When a release is published the packages are added to it.
+# each one in a second, clean container. Runs when a release is published, and adds the packages to
+# the release's files. Started by hand, it only keeps them as workflow artifacts.
 
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
   release:
     types: [published]
   workflow_dispatch:
