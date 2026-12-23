@@ -39,7 +39,9 @@ namespace Task {
     private:
         struct Spectra_t {
             Histogram2Dp energy = nullptr;     //!< Raw ADC value vs detector ID
+            Histogram2Dp energy_cfdfail = nullptr; //!< Raw ADC value vs detector ID - when there is CFD fail
             Histogram2Dp energy_cal = nullptr; //!< Calibrated energy vs detector ID
+            Histogram2Dp energy_cfdfail_cal = nullptr; //!< Calibrated energy vs detector ID - when there is CFD fail
         };
 
         EntryQueue_t &input_queue;

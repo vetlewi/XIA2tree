@@ -1,5 +1,5 @@
 // Tests for Task::Singles: every entry passes through unchanged, each fills the energy
-// spectra of its detector type once, and charge integrator entries are counted over time.
+// spectra of its detector type once (separate ones if the CFD failed), and charge integrator entries are counted over time.
 
 #include "doctest/doctest.h"
 
@@ -9,13 +9,14 @@
 #include <histogram/Histogram1D.h>
 #include <histogram/Histogram2D.h>
 
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace {
 
-Entry_t make_entry(DetectorType type, unsigned short id, unsigned short adc, double energy, long long timestamp)
+Entry_t make_entry(DetectorType type, unsigned short id, unsigned short adc, double energy, long long timestamp, bool cfdfail = false)
 {
     Entry_t e{};
     e.type = type;
@@ -23,6 +24,8 @@ Entry_t make_entry(DetectorType type, unsigned short id, unsigned short adc, dou
     e.adcvalue = adc;
     e.energy = energy;
     e.timestamp = timestamp;
+    e.cfdcorr = drand48() * 2 - 1;
+    e.cfdfail = cfdfail;
     return e;
 }
 
@@ -60,7 +63,7 @@ TEST_CASE("Singles: passes every entry on unchanged and in order") {
     const std::vector<Entry_t> entries = {
         make_entry(labr, 3, 1000, 661.7, 10), make_entry(qint, 0, 5, 0, 20), // qint has no spectra
         make_entry(eDet, 2, 2000, 8000, 30),  make_entry(unused, 0, 1, 0, 40),
-        make_entry(labr, 3, 1001, 662.0, 50)};
+        make_entry(labr, 3, 1001, 662.0, 50, true)};
     SinglesRun run(entries, all_detectors);
 
     REQUIRE(run.passed.size() == entries.size());
@@ -71,6 +74,8 @@ TEST_CASE("Singles: passes every entry on unchanged and in order") {
         CHECK(run.passed[i].adcvalue == entries[i].adcvalue);
         CHECK(run.passed[i].energy == entries[i].energy);
         CHECK(run.passed[i].timestamp == entries[i].timestamp);
+        CHECK(run.passed[i].cfdcorr == entries[i].cfdcorr);
+        CHECK(run.passed[i].cfdfail == entries[i].cfdfail);
     }
     CHECK(run.singles->GetEntriesProcessed() == entries.size());
 }
@@ -97,6 +102,51 @@ TEST_CASE("Singles: fills the raw and calibrated energy of each entry once, by d
     CHECK(Content(hist.Find2D("energy_cal_si_de"), 1500, 63) == 1);
     CHECK(Content(hist.Find2D("energy_oscarB"), 9000, 31) == 1);
     CHECK(hist.Find2D("energy_si_e")->GetEntries() == 0);
+
+    // No entry had a CFD fail
+    for (const auto &[type, num] : all_detectors) {
+        const std::string name = Task::Singles::SpectrumName(type);
+        CAPTURE(name);
+        CHECK(hist.Find2D("energy_" + name + "_cfdfail")->GetEntries() == 0);
+        CHECK(hist.Find2D("energy_cal_" + name + "_cfdfail")->GetEntries() == 0);
+    }
+}
+
+TEST_CASE("Singles: entries with a CFD fail fill only the _cfdfail spectra") {
+    SinglesRun run({make_entry(labr, 3, 1000, 661.7, 10), make_entry(labr, 3, 1000, 661.7, 20, true),
+                    make_entry(labr, 3, 1000, 661.7, 30, true), make_entry(labr, 29, 4000, 2614.5, 40, true),
+                    make_entry(deDet, 63, 300, 1500, 50, true)},
+                   all_detectors);
+    auto &hist = run.singles->GetHistograms();
+
+    auto *energy = hist.Find2D("energy_labr");
+    auto *energy_cal = hist.Find2D("energy_cal_labr");
+    auto *energy_fail = hist.Find2D("energy_labr_cfdfail");
+    auto *energy_cal_fail = hist.Find2D("energy_cal_labr_cfdfail");
+    REQUIRE(energy);
+    REQUIRE(energy_cal);
+    REQUIRE(energy_fail);
+    REQUIRE(energy_cal_fail);
+
+    CHECK(Content(energy, 1000, 3) == 1);
+    CHECK(Content(energy_cal, 661.7, 3) == 1);
+    CHECK(energy->GetEntries() == 1);
+    CHECK(energy_cal->GetEntries() == 1);
+
+    CHECK(Content(energy_fail, 1000, 3) == 2);
+    CHECK(Content(energy_fail, 4000, 29) == 1);
+    CHECK(Content(energy_cal_fail, 661.7, 3) == 2);
+    CHECK(Content(energy_cal_fail, 2614.5, 29) == 1);
+    CHECK(energy_fail->GetEntries() == 3);
+    CHECK(energy_cal_fail->GetEntries() == 3);
+
+    // Each detector type has its own
+    CHECK(Content(hist.Find2D("energy_si_de_cfdfail"), 300, 63) == 1);
+    CHECK(Content(hist.Find2D("energy_cal_si_de_cfdfail"), 1500, 63) == 1);
+    CHECK(hist.Find2D("energy_si_de")->GetEntries() == 0);
+    CHECK(hist.Find2D("energy_cal_si_de")->GetEntries() == 0);
+
+    CHECK(run.passed.size() == 5); // still passed on to the next task
 }
 
 TEST_CASE("Singles: spectra keep the names, binning and detector axes the Sorter used") {
@@ -105,23 +155,26 @@ TEST_CASE("Singles: spectra keep the names, binning and detector axes the Sorter
     for (const auto &[type, num] : all_detectors) {
         const std::string name = Task::Singles::SpectrumName(type);
         CAPTURE(name);
-        auto *energy = hist.Find2D("energy_" + name);
-        auto *energy_cal = hist.Find2D("energy_cal_" + name);
-        REQUIRE(energy);
-        REQUIRE(energy_cal);
-        CHECK(energy->GetAxisX().GetBinCount() == 65536);
-        CHECK(energy_cal->GetAxisX().GetBinCount() == 16384);
-        CHECK(energy->GetAxisY().GetBinCount() == num);
-        CHECK(energy_cal->GetAxisY().GetBinCount() == num);
+        for (const std::string suffix : {"", "_cfdfail"}) {
+            CAPTURE(suffix);
+            auto *energy = hist.Find2D("energy_" + name + suffix);
+            auto *energy_cal = hist.Find2D("energy_cal_" + name + suffix);
+            REQUIRE(energy);
+            REQUIRE(energy_cal);
+            CHECK(energy->GetAxisX().GetBinCount() == 65536);
+            CHECK(energy_cal->GetAxisX().GetBinCount() == 16384);
+            CHECK(energy->GetAxisY().GetBinCount() == num);
+            CHECK(energy_cal->GetAxisY().GetBinCount() == num);
+        }
     }
-    CHECK(hist.GetAll2D().size() == 2 * all_detectors.size());
+    CHECK(hist.GetAll2D().size() == 4 * all_detectors.size());
 }
 
 TEST_CASE("Singles: detector types left out of the counts get no spectra but still pass") {
     SinglesRun run({make_entry(labr, 3, 1000, 661.7, 10), make_entry(eDet, 2, 2000, 8000, 20)},
                    {{eDet, 8}});
     auto &hist = run.singles->GetHistograms();
-    CHECK(hist.GetAll2D().size() == 2);
+    CHECK(hist.GetAll2D().size() == 4);
     CHECK(Content(hist.Find2D("energy_si_e"), 2000, 2) == 1);
     CHECK(run.passed.size() == 2);
 }

@@ -42,7 +42,11 @@ Singles::Singles(EntryQueue_t &input, const DetectorCounts_t &num_detectors)
         auto &s = spectra[type];
         s.energy = histograms.Create2D("energy_"+name, "Energy spectra "+name,
                                        65536, 0, 65536, "Energy [ch]", num, 0, num, name+" ID");
+        s.energy_cfdfail = histograms.Create2D("energy_"+name+"_cfdfail", "Energy spectra "+name+" CFD fail",
+                                       65536, 0, 65536, "Energy [ch]", num, 0, num, name+" ID");
         s.energy_cal = histograms.Create2D("energy_cal_"+name, "energy spectra "+name+" (cal)",
+                                           16384, 0, 16384, "Energy [keV]", num, 0, num, name+" ID");
+        s.energy_cfdfail_cal = histograms.Create2D("energy_cal_"+name+"_cfdfail", "energy spectra "+name+" CFD fail (cal)",
                                            16384, 0, 16384, "Energy [keV]", num, 0, num, name+" ID");
     }
 }
@@ -72,8 +76,13 @@ void Singles::Fill(const Entry_t &entry)
     const auto &s = spectra[entry.type];
     if ( !s.energy )
         return;
-    s.energy->Fill(entry.adcvalue, entry.detectorID);
-    s.energy_cal->Fill(entry.energy, entry.detectorID);
+    if ( !entry.cfdfail ) {
+        s.energy->Fill(entry.adcvalue, entry.detectorID);
+        s.energy_cal->Fill(entry.energy, entry.detectorID);
+    } else {
+        s.energy_cfdfail->Fill(entry.adcvalue, entry.detectorID);
+        s.energy_cfdfail_cal->Fill(entry.energy, entry.detectorID);
+    }
 }
 
 void Singles::Run()
