@@ -77,6 +77,9 @@ private:
 public:
     Triggered_event() = default;
     Triggered_event(const Triggered_event &event);
+    // Moving a vector keeps its storage, so the subvectors stay valid
+    Triggered_event(Triggered_event &&event) noexcept = default;
+    Triggered_event &operator=(Triggered_event &&event) noexcept = default;
     explicit Triggered_event(const std::vector<Entry_t> &_entries);
     explicit Triggered_event(const std::vector<Entry_t> &_entries, const Entry_t &trigger);
     explicit Triggered_event(std::vector<Entry_t> &&_entries, const Entry_t &trigger);

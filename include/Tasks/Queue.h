@@ -31,9 +31,15 @@ namespace Task {
     using XIAQueue_t = BatchedQueue<const XIA_base_t *>;
     using EntryQueue_t = BatchedQueue<Entry_t>;
     using EventQueue_t = SPSCBlockingQueue<std::vector<Entry_t>, SIZE>;
+#ifdef BATCH_EVENTS // Prototype: hand over events in batches too
+    using MCEventQueue_t = BatchedQueue<std::vector<Entry_t>, 128, 128>;
+    using TEventQueue_t = BatchedQueue<std::pair<std::vector<Entry_t>, int>, 128, 128>;
+    using MTEventQueue_t = TEventQueue_t;
+#else
     using MCEventQueue_t = SPSCBlockingQueue<std::vector<Entry_t>, SIZE>;
     using TEventQueue_t = SPSCBlockingQueue<std::pair<std::vector<Entry_t>, int>, SIZE>;
     using MTEventQueue_t = SPSCBlockingQueue<std::pair<std::vector<Entry_t>, int>, SIZE>;
+#endif
     //using MTEventQueue_t = moodycamel::BlockingConcurrentQueue<std::pair<std::vector<Entry_t>, int>>;
 }
 

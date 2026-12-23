@@ -19,6 +19,9 @@
 #include "Tasks/Splitter.h"
 #include "Tasks/Trigger.h"
 #include "Tasks/Sort.h"
+#include "Tasks/Coincidence.h"
+#include <chrono>
+#include <cstdlib>
 //#include "Tasks/MTSort.h"
 
 #include "Tools/CommandLineInterface.h"
@@ -74,9 +77,40 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     if ( options.userSort.has_value() )
         user_sort = options.userSort->c_str();
 
-    Task::Sorter sorter(trigger.GetQueue(), userConfig,
-        ( options.tree.value() ) ? &output.Root() : nullptr, options.keep_traces.value(), user_sort);
+    // Prototype switches, for timing the split of the sorter:
+    //   XIA_MODE    = sorter (default, as before) | chain (split, one thread) | threads (split, two threads)
+    //   XIA_FILTER  : set to pass only dE triggered events on to the particle part
+    //   XIA_NOWRITE : set to skip writing the histograms
+    // Build with -DBATCH_EVENTS to hand over events in batches (Queue.h).
+    const char *mode_c = std::getenv("XIA_MODE");
+    const std::string mode = mode_c ? mode_c : "sorter";
+    auto *tree_dir = ( options.tree.value() ) ? &output.Root() : nullptr;
+    const bool traces = options.keep_traces.value();
+    std::vector<std::unique_ptr<Task::Base>> analysis;
+    std::vector<Histograms *> analysis_histograms;
+    Histograms chained_histograms;
+    std::unique_ptr<Task::ParticleHistograms> chained;
+    if ( mode == "sorter" ){
+        auto s = std::make_unique<Task::Sorter>(trigger.GetQueue(), userConfig, tree_dir, traces, user_sort);
+        analysis_histograms = {&s->GetHistograms()};
+        analysis.push_back(std::move(s));
+    } else if ( mode == "chain" ){
+        chained = std::make_unique<Task::ParticleHistograms>(chained_histograms, userConfig);
+        auto c = std::make_unique<Task::Coincidence>(trigger.GetQueue(), userConfig, tree_dir, traces, user_sort, chained.get());
+        analysis_histograms = {&c->GetHistograms(), &chained_histograms};
+        analysis.push_back(std::move(c));
+    } else if ( mode == "threads" ){
+        auto c = std::make_unique<Task::Coincidence>(trigger.GetQueue(), userConfig, tree_dir, traces, user_sort);
+        auto p = std::make_unique<Task::ParticleAnalysis>(c->GetQueue(), userConfig);
+        analysis_histograms = {&c->GetHistograms(), &p->GetHistograms()};
+        analysis.push_back(std::move(c));
+        analysis.push_back(std::move(p));
+    } else {
+        std::cerr << "Unknown XIA_MODE " << mode << std::endl;
+        return {};
+    }
 
+    const auto t_start = std::chrono::steady_clock::now();
     ThreadPool<std::thread> pool;
     pool.AddTask(&reader);
     pool.AddTask(&calibrator);
@@ -84,7 +118,7 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     pool.AddTask(&singles);
     pool.AddTask(&splitter);
     pool.AddTask(&trigger);
-    pool.AddTask(&sorter);
+    for ( auto &t : analysis ) pool.AddTask(t.get());
 
 
     try {
@@ -92,6 +126,7 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     } catch ( const std::exception &ex ){
         std::cerr << "Got exception: " << ex.what() << std::endl;
     }
+    const auto t_sorted = std::chrono::steady_clock::now();
     MetadataWriter mdwriter(output.Root());
     mdwriter.AddProcessedMetadata(pool.GetProcessedData());
     std::vector<DroppedEntriesMetadata::Channel_t> dropped_channels;
@@ -104,9 +139,19 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     mdwriter.AddDroppedEntries(dropped_channels);
     mdwriter.Write();
 
-    RootWriter::Write(singles.GetHistograms(), output.Root());
-    RootWriter::Write(sorter.GetHistograms(), output.Root());
+    if ( !std::getenv("XIA_NOWRITE") ){
+        RootWriter::Write(singles.GetHistograms(), output.Root());
+        for ( auto *h : analysis_histograms ) RootWriter::Write(*h, output.Root());
+    }
     output.Close();
+    {
+        const std::chrono::duration<double> sort = t_sorted - t_start, write = std::chrono::steady_clock::now() - t_sorted;
+        std::cerr << "BENCH mode=" << mode << " sort=" << sort.count() << " write=" << write.count();
+        std::vector<Task::Base *> tasks = {&reader, &calibrator, &buffer, &singles, &splitter, &trigger};
+        for ( auto &t : analysis ) tasks.push_back(t.get());
+        for ( auto *t : tasks ) std::cerr << ' ' << t->name() << '=' << t->cpu_seconds << '/' << t->GetEntriesProcessed();
+        std::cerr << std::endl;
+    }
     root_files.push_back(output_file);
     return root_files;
 }
