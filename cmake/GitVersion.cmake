@@ -32,6 +32,7 @@ function(get_version_from_git)
     endif()
 
     string(REGEX REPLACE "^v" "" CLEAN_TAG "${GIT_TAG}")
+    set(GIT_DESCRIBE "${CLEAN_TAG}" PARENT_SCOPE)
     if(CLEAN_TAG MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)(-.*)?$")
 
         set(PROJECT_VERSION_MAJOR ${CMAKE_MATCH_1})

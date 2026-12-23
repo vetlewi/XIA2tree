@@ -17,6 +17,7 @@ At a high level, XIA2tree:
 For a more detailed description of the internal pipeline and data flow, see [`docs/architecture.md`](docs/architecture.md).
 
 ##  Installing
+### macOS
 The `XIA2tree` project can be downloaded from a custom Homebrew tap. To install follow these steps:
 1) Add the custom repo(tap):
 ```bash
@@ -28,6 +29,25 @@ brew install xia2tree
 ```
 Note that to install the three first letters are not capitalized, while when running the software from command line you
 need to captialize the first three letters.
+
+### Linux
+Releases after 1.9.0 have packages for these distributions (x86-64 and ARM64) on the
+[release page](https://github.com/vetlewi/XIA2tree/releases):
+
+| Distribution | Package |
+|---|---|
+| Ubuntu 22.04, 24.04, 26.04 | `xia2tree_<version>-1_ubuntu<release>_<arch>.deb` |
+| Debian 12, 13 | `xia2tree_<version>-1_debian<release>_<arch>.deb` |
+| RHEL, AlmaLinux, Rocky Linux, CentOS Stream 9 and 10 | `xia2tree-<version>-1.el<release>.<arch>.rpm` |
+| Fedora 44, 45 | `xia2tree-<version>-1.fc<release>.<arch>.rpm` |
+
+Download the one for your distribution and install it:
+```bash
+sudo apt install ./xia2tree_*.deb   # Debian and Ubuntu
+sudo dnf install ./xia2tree-*.rpm   # RHEL family and Fedora
+```
+The packages are not signed; `SHA256SUMS` on the release page has their checksums. The particle range tables for
+`-R` are installed in `/usr/share/xia2tree`. For other distributions, build from source.
 
 ## System requirements
 `XIA2tree` has been tested on both Ubuntu (linux) and MacOS and will probably run on other Unix based operating systems.

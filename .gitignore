@@ -217,3 +217,5 @@ Temporary Items
 *.icloud
 
 # End of https://www.toptal.com/developers/gitignore/api/clion,c++,macos,linux,cmake
+### Packages ###
+/dist/

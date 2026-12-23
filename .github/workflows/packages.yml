@@ -1,0 +1,91 @@
+name: Packages
+
+# Builds .deb and .rpm packages, each in a container of the distribution it is for, and installs
+# each one in a second, clean container. When a release is published the packages are added to it.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.image }} (${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+        image:
+          - ubuntu:22.04
+          - ubuntu:24.04
+          - ubuntu:26.04
+          - debian:12
+          - debian:13
+          - almalinux:9   # also for RHEL, Rocky Linux and CentOS Stream 9
+          - almalinux:10  # also for RHEL, Rocky Linux and CentOS Stream 10
+          - fedora:44
+          - fedora:45
+    env:
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the version comes from the git tags
+
+      - name: Build
+        run: docker run --rm -v "$PWD:/src" "$IMAGE" /src/packaging/build.sh
+
+      - name: Install in a clean container
+        run: docker run --rm -v "$PWD:/src" "$IMAGE" /src/packaging/test.sh
+
+      - name: Check that the package version is the release's
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: find dist -name "xia2tree_${TAG#v}-1_*.deb" -o -name "xia2tree-${TAG#v}-1.*.rpm" | grep .
+
+      - name: Name the artifact
+        id: name
+        run: echo "name=package-${IMAGE/:/-}-$(uname -m)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Add the packages to the release
+    if: github.event_name == 'release'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber -- *

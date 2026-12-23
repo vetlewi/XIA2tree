@@ -193,10 +193,8 @@ target_include_directories(FileInspector
 set_target_properties(FileInspector PROPERTIES CXX_STANDARD 20)
 
 
-include(GNUInstallDirs)
-install(TARGETS XIA2tree
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-)
+# Install rules and the .deb/.rpm packages
+include(cmake/Packaging.cmake)
 
 if(ENABLE_TESTS)
     add_subdirectory(test)
