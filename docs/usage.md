@@ -18,10 +18,10 @@ This will:
 - Use the YAML configuration/calibration file given with `-C`.
 - Write all histograms to `output.root`.
 
-To also write all events to a TTree in the output file, add `-t all`:
+To also write all events to a TTree in the output file, add the `-t` flag:
 
 ```bash
-XIA2tree -i data/*.data -o run1.root -C cal/LaBr250MHz.yaml -t all
+XIA2tree -i data/*.data -o run1.root -C cal/LaBr250MHz.yaml -t
 ```
 
 ---
@@ -34,6 +34,7 @@ The full CLI is:
 USAGE: XIA2tree [FLAGS] [OPTIONS]
 
 FLAGS:
+    -t, --tree
     -k, --keep_traces
 
 OPTIONS:
@@ -42,7 +43,6 @@ OPTIONS:
     -C, --CalibrationFile <CalibrationFile>
     -R, --RangeFile <RangeFile>
     -u, --userSort <userSort>
-    -t, --tree <tree>
     -c, --coincidenceTime <coincidenceTime>
     -S, --SplitTime <SplitTime>
     -s, --sortType <sortType>
@@ -79,16 +79,13 @@ OPTIONS:
   - The library must implement the `UserSort` interface and export a factory function (see `docs/plugins.md`).
 
 - **`-t`, `--tree`**
-  - Which events to write to the TTree `ocl_events`, one entry per event:
-    - `none` (default): no tree.
-    - `all`: every event from the trigger step. With `-s gap`, these are the groups of hits from the splitter (`-T any` keeps
-      all of them; another trigger type keeps the groups with a hit of that type). Use this to apply other selections later.
-    - `filtered`: only useful particle–gamma events, as selected by the particle analysis: a ΔE trigger with a good CFD, exactly one
-      ΔE and one E hit in that telescope, inside the particle gate, and at least one LaBr hit in the prompt or background time gate.
-  - The title of the tree says which of the two it holds.
+  - If set, XIA2tree writes the TTree `ocl_events`, with one entry for every event from the trigger step, before any filter.
+  - With `-s gap`, the events are the groups of hits from the splitter (`-T any` keeps all of them; another trigger type keeps
+    the groups with a hit of that type).
+  - Use this to analyse the events outside XIA2tree, instead of with a user sort (`-u`).
 
 - **`-k`, `--keep_traces`**
-  - Only active together with `-t all` or `-t filtered`.
+  - Only active together with `-t`.
   - If set, XIA2tree will include traces, if available in the raw file, in the ROOT TTree.
   - Note that this option will significantly increase processing time and should only be used if you intend to preserve the trace data.
 
@@ -362,7 +359,7 @@ XIA2tree \
   -c 800 \
   -S 2000 \
   -s coincidence \
-  -t all
+  -t
 ```
 
 - `-T deDet`: use the front ΔE detectors as trigger.
@@ -407,7 +404,7 @@ Depending on options and configuration, the final ROOT file typically contains:
   - Prompt/background gamma vs excitation matrices.
   - Additional histograms defined by user sorting plugins (if enabled).
 
-- **TTree** (with `-t all` or `-t filtered`):
+- **TTree** (with `-t`):
   - A tree where each entry corresponds to one `Triggered_event`.
   - Branches reflect the per-hit information (e.g. detector type, ID, energy, time).
   - Exact branch layout is determined by `TTreeManager` and may evolve, but it always contains enough information to reconstruct events offline.

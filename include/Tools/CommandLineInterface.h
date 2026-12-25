@@ -21,13 +21,6 @@ namespace CLI {
         time
     };
 
-    //! Which events to write to the tree.
-    enum tree_type {
-        none,     // no tree
-        all,      // every event from the trigger step
-        filtered  // events that pass the particle analysis
-    };
-
     struct Options
     {
         // Required arguments
@@ -40,7 +33,7 @@ namespace CLI {
         std::optional<std::string> userSort;
         std::optional<double> coincidenceTime = 1500;
         std::optional<double> SplitTime = 1500;
-        std::optional<tree_type> tree = tree_type::none;
+        std::optional<bool> tree = false;
         std::optional<bool> keep_traces = false;
         std::optional<sort_type> sortType = sort_type::coincidence;
         std::optional<DetectorType> Trigger = DetectorType::eDet;

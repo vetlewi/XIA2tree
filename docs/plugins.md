@@ -6,12 +6,11 @@ This document explains how to extend XIA2tree with your own sorting plugins. A p
 
 ### Conceptual overview
 
-During the sorting process, after the built-in histograms are filled for an event, XIA2tree forwards the event to an optional **user sort plugin**:
+During the sorting process, before the built-in histograms are filled for an event, XIA2tree forwards the event to an optional **user sort plugin**:
 
 - The plugin implements a `UserSort` interface.
 - XIA2tree loads the plugin at runtime via `dlopen`/`dlsym` (or platform equivalent).
 - For each `Triggered_event`, the plugin’s `FillEvent` method is called.
-- At the end of the run, the plugin’s `Flush` method is called.
 
 This allows you to:
 
@@ -46,11 +45,8 @@ class UserSort {
 public:
     virtual ~UserSort() = default;
 
-    // Called for every triggered event that passes the core analysis.
+    // Called for every triggered event, also those the built-in analysis drops.
     virtual void FillEvent(const Triggered_event &event) = 0;
-
-    // Called once at the end of the run to flush any buffered results.
-    virtual void Flush() = 0;
 };
 ```
 
@@ -64,7 +60,7 @@ The exact function signature is visible in the existing plugins, but conceptuall
 
 ```cpp
 extern "C" UserSort* NewUserSort(
-    ThreadSafeHistograms* histManager,
+    Histograms* histManager,
     const OCL::UserConfiguration* config
 );
 ```
@@ -96,11 +92,11 @@ In your plugin, you typically interact with:
     - Corrected time / timestamp.
     - Other per-hit information (CFD, QDC, etc.).
 
-- **`ThreadSafeHistograms`**:
-  - A thread-safe container for ROOT histograms.
+- **`Histograms`**:
+  - A container for ROOT histograms. A plugin runs in one thread and has its own.
   - Provides methods to:
     - Create new 1D/2D histograms.
-    - Fill them from multiple threads safely.
+    - Fill them, through the pointers it returns.
 
 - **`OCL::UserConfiguration`**:
   - Gives access to:
@@ -108,60 +104,46 @@ In your plugin, you typically interact with:
     - The original YAML `user_parameters` subtree.
   - Allows plugins to read arbitrary configuration values specific to a given experiment.
 
-You can inspect `src/Tasks/MTSort.cpp` and the existing plugins for concrete usage patterns.
+You can inspect the existing plugins for concrete usage patterns.
 
 ---
 
 ### Example plugin skeleton
 
-Below is a minimal, illustrative outline of a custom plugin. It omits some types and details for brevity, but shows the general structure.
+A complete, minimal plugin: the energy spectrum of the LaBr hits in events with a ΔE trigger.
 
 ```cpp
-#include "UserSort/UserSort.h"
-#include "Histogram/ThreadSafeHistograms.hpp" // or similar, depending on include paths
-#include "PhysicalParam/ConfigManager.h"      // for OCL::UserConfiguration
+#include <UserSort/UserSort.h>
+#include <PhysicalParam/ConfigManager.h>
+#include <Format/event.h>
+
+#include <histogram/Histograms.h>
+#include <histogram/Histogram1D.h>
 
 class MyUserSort : public UserSort {
+    Histogram1Dp my_energy;
 public:
-    MyUserSort(ThreadSafeHistograms* h, const OCL::UserConfiguration* cfg)
-        : hist(h), config(cfg)
-    {
-        // Create your histograms here using hist->Make1D / Make2D / etc.
-        // Example (pseudo-code):
-        // hMyEnergy = hist->Make1D("my_energy", "My detector energy", 2000, 0, 20000);
+    MyUserSort(Histograms *hist, const OCL::UserConfiguration *)
+        : my_energy( hist->Create1D("my_energy", "LaBr, dE trigger", 2000, 0, 20000, "Energy [keV]", "mysort") )
+    {}
+
+    void FillEvent(const Triggered_event &event) override {
+        const Entry_t *trigger = event.GetTrigger(); // nullptr with sort type gap
+        if ( !trigger || trigger->type != DetectorType::deDet )
+            return;
+        for ( const auto &hit : event.GetDetector(DetectorType::labr) )
+            my_energy->Fill(hit.energy);
     }
-
-    void FillEvent(const Triggered_event& event) override {
-        // Inspect the event, select detectors, fill histograms.
-        // Example (pseudo-code):
-        //
-        // for (auto& hit : event.Hits()) {
-        //     if (hit.detectorType == DetectorType::labr) {
-        //         hMyEnergy->Fill(hit.energy_cal);
-        //     }
-        // }
-    }
-
-    void Flush() override {
-        // Optional: finalize or normalize histograms.
-    }
-
-private:
-    ThreadSafeHistograms* hist;
-    const OCL::UserConfiguration* config;
-
-    // Pointers/handles to your histograms go here.
 };
 
-extern "C" UserSort* NewUserSort(
-    ThreadSafeHistograms* histManager,
-    const OCL::UserConfiguration* config
-) {
-    return new MyUserSort(histManager, config);
+extern "C" UserSort *NewUserSort(Histograms *hist, const OCL::UserConfiguration *config)
+{
+    return new MyUserSort(hist, config);
 }
 ```
 
-Adapt the includes and types to match your local include paths and the exact histogram interface used in this project.
+The last argument of `Create1D` is the directory in the output file. Give your histograms a directory of their own: XIA2tree
+stops before the sort if a plugin and a built-in step have a histogram with the same name in the same directory.
 
 ---
 
@@ -191,7 +173,7 @@ Key points:
 - Link against:
   - `OCL::UserSort` (for the `UserSort` interface).
   - `XIAfuncs` (core data structures and helpers).
-  - `OCL::Histogram` (for thread-safe histograms, written to the ROOT file).
+  - `OCL::Histogram` (for the histograms, written to the ROOT file).
 - Optionally link additional dependencies you need (e.g. `zstr` for compressed input).
 
 After building, you will typically get a file like:
@@ -226,7 +208,7 @@ If your plugin does not seem to be called:
 - Check that the shared library path given to `-u` is correct.
 - Ensure that the exported factory function name matches what `DynamicLibrary` expects (e.g. `NewUserSort`).
 - Make sure that your plugin links against the same versions of the libraries as XIA2tree was built with.
-- Add simple debug logging or counters inside `FillEvent` and `Flush` to confirm they are called.
+- Add simple debug logging or counters inside `FillEvent` to confirm it is called.
 
 Because plugins run in the same process as XIA2tree, make sure to handle errors defensively inside your plugin to avoid crashing the main program.
 

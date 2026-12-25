@@ -41,10 +41,10 @@ The work is split into several *tasks* connected by lock-free queues and execute
   - `Task::Singles`: fills the singles energy spectra and the charge integrator spectrum from every entry once, and passes the entries on unchanged.
   - `Task::Splitter`: splits blocks into smaller time-contiguous clusters based on a split-time gap.
   - `Task::Triggers`: constructs events around trigger hits, using coincidence windows and sort type.
-  - `Task::MTSort` / `Sorters`: performs analysis on triggered events, fills histograms and optional TTrees, and delegates to user plugins.
+  - `Task::StepTask`: runs one or more analysis steps (`Task::EventStep`) on the triggered events: the tree writer, the user plugin, and the built-in histograms.
 
 - **ROOT output** (written with NoROOTo, without ROOT)
-  - `ThreadSafeHistograms` / `OCL::Histogram` (external library): thread-safe histogram container; its `RootWriter` writes the histograms to the ROOT file.
+  - `Histograms` / `OCL::Histogram` (external library): histogram container; its `RootWriter` writes the histograms to the ROOT file.
   - `TTreeManager`: writes triggered events to the TTree `ocl_events`, with [NoROOTo](https://github.com/vetlewi/NoROOTo) (no ROOT needed).
   - `MetadataWriter`: writes counts and system information to the `Metadata` directory, also with NoROOTo.
   - `RootWriter` / `TFileMerger`: write histograms and merge multiple ROOT files into a single output file.
@@ -73,7 +73,7 @@ The following sections describe the flow in order, referencing the main tasks an
 The processing pipeline is built from tasks connected by lock-free queues:
 
 ```text
-XIAReader  ->  Calibrator  ->  Buffer  ->  Singles  ->  Splitter  ->  Triggers  ->  MTSort (xN)
+XIAReader  ->  Calibrator  ->  Buffer  ->  Singles  ->  Splitter  ->  Triggers  ->  analysis steps
 ```
 
 - Each arrow represents a concurrent queue.
@@ -187,48 +187,40 @@ Each event is represented as:
 - A vector of `Entry_t` hits.
 - An integer index pointing to the trigger hit inside that vector (or `-1` when there is no single trigger).
 
-#### 9. MTSort and HistManager: analysis and histograms
+#### 9. Analysis steps
 
-- **Input**: queue of `Triggered_event` objects from the trigger stage.
+- **Input**: the events from the trigger stage.
 - **Output**: filled histograms and, optionally, a TTree.
 
-`Sorters` and `MTSort` provide the analysis layer:
+What happens to an event after the trigger is split into steps, each an `EventStep` (`Tasks/EventStep.h`):
 
-- `Sorters` owns:
-  - A shared `ThreadSafeHistograms` instance used across analysis threads.
-  - One or more `MTSort` workers, each running in its own thread.
-- Each `MTSort`:
-  - Pulls events from the shared event queue.
-  - Uses `HistManager` to:
-    - Fill:
-      - Per-detector histograms (time relative to the trigger, multiplicity). The energy spectra are singles, filled by `Task::Singles`. Written to `coincidence/<det>` in the output file.
-      - ΔE–E plots and particle identification histograms.
-      - Excitation-energy vs gamma-energy matrices.
-      - Gated prompt/background spectra.
-      - Other analysis histograms.
-    - Compute quantities such as:
-      - Particle thickness via `ParticleRange`.
-      - Excitation energy via the analysis parameters.
-  - Delegates to the `UserSortManager` to allow user-defined plugins to inspect and analyze each event.
+- `Process(event)` looks at the event and returns `false` to drop it, so that later steps do not see it.
+- Every step has its own histograms, which are written to the output file at the end.
+- A step does not know which thread it runs in, or which steps come before and after it.
 
-At the end:
+The steps, in the order they see the events:
 
-- `HistManager::Flush()` is called to flush any buffered histograms.
-- `UserSortManager::Flush()` is called to allow plugins to finish and write their results.
+| Step | Does | Drops |
+|---|---|---|
+| `TreeWriter` (with `-t`) | Writes every event to the tree `ocl_events` | nothing |
+| `UserSortStep` (with `-u`) | Gives every event to the plugin | nothing |
+| `Coincidence` | Energy, time and multiplicity spectra per detector type, in `coincidence/<det>` | events where the CFD of the trigger failed |
+| `ParticleAnalysis` | ΔE–E, thickness, excitation energy and particle–γ spectra | all but useful particle–γ events: a ΔE trigger, exactly one ΔE and one E hit in that telescope, inside the particle gate, and a LaBr hit in the prompt or background time gate |
 
-##### Where the tree is written
-
-With `-t`, a tree writer (`Tasks/TreeWriter.h`), in its own thread, is put in one of two places:
+`StepTask` (`Tasks/StepTask.h`) runs a group of steps in one thread, and `ConnectSteps` connects the groups with queues. `main.cpp`
+makes the list of groups, so adding, removing or moving a step, or giving it its own thread, is done there and not in the step. The
+environment variable `XIA_MODE` picks one of these:
 
 ```text
--t all        Trigger  ->  EventTreeWriter  ->  Coincidence  ->  ParticleAnalysis
--t filtered   Trigger  ->  Coincidence  ->  ParticleAnalysis  ->  FilteredTreeWriter
--t none       Trigger  ->  Coincidence  ->  ParticleAnalysis
+chain (default)  Trigger ═▶ [ TreeWriter ] ═▶ [ UserSort ─▶ Coincidence ─▶ ParticleAnalysis ]
+threads          Trigger ═▶ [ TreeWriter ] ═▶ [ UserSort ] ═▶ [ Coincidence ] ═▶ [ ParticleAnalysis ]
+sorter           Trigger ═▶ [ Sorter ]
+
+═▶ queue to another thread    ─▶ function call in the same thread
 ```
 
-`Coincidence` and `ParticleAnalysis` fill their histograms and also work as filters: only events that pass go on. `Coincidence`
-drops events whose trigger failed the CFD; `ParticleAnalysis` keeps only useful particle–gamma events (see `-t` in `docs/usage.md`).
-`EventTreeWriter` writes every event and passes it on unchanged.
+An event that the first step of the next group would not use (`Accepts` returns `false`; for `ParticleAnalysis`, any event without
+a ΔE trigger) is not put in the queue. `Sorter` is the code from before the split: it does everything in one class, `HistManager`.
 
 #### 10. ROOT output
 
@@ -249,23 +241,17 @@ The final output is a single ROOT file containing:
 
 The pipeline is designed for high throughput on multi-core machines:
 
-- Each task (reader, calibrator, buffer, splitter, triggers, and each sorter) runs in its own thread.
+- Each task (reader, calibrator, buffer, singles, splitter, trigger, and each group of analysis steps) runs in its own thread.
 - Lock-free queues are used between stages to minimize contention.
-- Histograms are filled through `ThreadSafeHistograms`, so several threads can fill them safely.
+- Every analysis step has its own histograms, filled by one thread only, so they need no locks.
 
 ---
 
 ### User sorting plugins in the pipeline
 
-User sorting plugins are integrated at the `MTSort`/`HistManager` level:
-
-- When a `Triggered_event` is processed, `HistManager` first fills the built-in histograms.
-- Then, it calls `UserSortManager::FillEvent(event)`:
-  - This forwards the event to the user-defined `UserSort` object (if one is loaded).
-  - The plugin receives:
-    - The complete event (all hits).
-    - Implicit access to the shared histogram manager and user configuration.
-- At the end of the run, `UserSortManager::Flush()` is called so plugins can finalize and write any remaining results.
+With `-u`, the step `Task::UserSortStep` gives every event to the plugin with `UserSortManager::FillEvent(event)`. It comes before the
+filters, so a plugin gets all events whatever the trigger is. The plugin fills histograms in the step's own `Histograms`, and can read
+the user configuration.
 
 See `docs/plugins.md` for details on writing and loading plugins.
 
@@ -284,7 +270,7 @@ Some key command line options directly configure internal components:
 
 - `-R` / `--RangeFile`:
   - Loaded by `ParticleRange`.
-  - Used by `MTSort` to convert particle energy to thickness and to apply thickness gates.
+  - Used by `ParticleAnalysis` to convert particle energy to thickness and to apply thickness gates.
 
 - `-T` / `--Trigger`:
   - Passed to the trigger stage.
