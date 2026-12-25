@@ -34,4 +34,10 @@ struct Entry_t {
     std::vector<uint16_t> trace{0};
 };
 
+//! Time from b to a in ns, including the CFD correction.
+inline double TimeDiff(const Entry_t &a, const Entry_t &b)
+{
+    return double(a.timestamp - b.timestamp) + (a.cfdcorr - b.cfdcorr);
+}
+
 #endif // ENTRY_H

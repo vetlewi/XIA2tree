@@ -3,7 +3,9 @@
 //
 
 #include <UserSort/UserSort.h>
-#include <histogram/ThreadSafeHistograms.h>
+#include <histogram/Histogram1D.h>
+#include <histogram/Histogram2D.h>
+#include <histogram/Histograms.h>
 #include <Format/event.h>
 
 #include <PhysicalParam/ParticleRange.h>
@@ -26,29 +28,29 @@ inline constexpr double CalcEx(const double &E, const int &ringID)
 class TimingInvestigation : public UserSort
 {
 private:
-    ThreadSafeHistogram2D de_time_energy[NUM_SI_DE_TEL];
-    ThreadSafeHistogram2D e_time_energy[NUM_SI_E_DET];
-    ThreadSafeHistogram2D ede_energy, ex_energy, time_de_hoyle, ex_eg_matrix;
-    ThreadSafeHistogram2D gamgam_labr, time_energy_labr_hoyle, time_time;
-    ThreadSafeHistogram2D gamgam_time, gamgam_satelite, gamgam_prompt, gamgam_prompt_satelite;
-    ThreadSafeHistogram1D range;
-    ThreadSafeHistogram2D thick_mult, thick_time, mult_two_ring_ids;
-    ThreadSafeHistogram1D de_mult, de_time_mult;
+    Histogram2Dp de_time_energy[NUM_SI_DE_TEL];
+    Histogram2Dp e_time_energy[NUM_SI_E_DET];
+    Histogram2Dp ede_energy, ex_energy, time_de_hoyle, ex_eg_matrix;
+    Histogram2Dp gamgam_labr, time_energy_labr_hoyle, time_time;
+    Histogram2Dp gamgam_time, gamgam_satelite, gamgam_prompt, gamgam_prompt_satelite;
+    Histogram1Dp range;
+    Histogram2Dp thick_mult, thick_time, mult_two_ring_ids;
+    Histogram1Dp de_mult, de_time_mult;
     ParticleRange pr;
 
 public:
-    TimingInvestigation(ThreadSafeHistograms *hist);
+    TimingInvestigation(Histograms *hist);
     void FillEvent(const Triggered_event &event) override;
 
 };
 
 extern "C" {
-    UserSort *NewUserSort(ThreadSafeHistograms *hist){
+    UserSort *NewUserSort(Histograms *hist){
         return new TimingInvestigation(hist);
     }
 }
 
-TimingInvestigation::TimingInvestigation(ThreadSafeHistograms *hist)
+TimingInvestigation::TimingInvestigation(Histograms *hist)
     : de_time_energy{ hist->Create2D("de_time_energy_f0", "de time vs energy f0", 1000, 0, 8000, "Energy [keV]", 1000, -500, 500, "dE - E time [ns]"),
                       hist->Create2D("de_time_energy_f1", "de time vs energy f1", 1000, 0, 8000, "Energy [keV]", 1000, -500, 500, "dE - E time [ns]"),
                       hist->Create2D("de_time_energy_f2", "de time vs energy f2", 1000, 0, 8000, "Energy [keV]", 1000, -500, 500, "dE - E time [ns]"),
@@ -88,7 +90,7 @@ TimingInvestigation::TimingInvestigation(ThreadSafeHistograms *hist)
                                     5000, -250, 250, "Timediff [ns]",
                                     3, 0, 3, "WhatIs") )
     , range( hist->Create1D("range", "Thickness of dE", 1000, 0, 1000, "Thickness [um]") )
-    , thick_mult( hist->Create2D("thickness", "Thickness with mult == 2", 1000, 0, 1000, "Thickness [um]",
+    , thick_mult( hist->Create2D("thickness_mult2", "Thickness with mult == 2", 1000, 0, 1000, "Thickness [um]",
                                  3, 0, 3, "dE event (last bin = sum)") )
     , thick_time( hist->Create2D("thickness_time", "Thickness with mult == 2 vs time", 1000, 0, 1000, "Thickness [um]",
                                  1000, 0, 1000, "Time between dE events [ns]") )
@@ -153,13 +155,13 @@ void TimingInvestigation::FillEvent(const Triggered_event &event)
                     continue;
 
                 double timediff0 = double(labrEvts[i].timestamp - deEvt->timestamp) + labrEvts[i].cfdcorr - deEvt->cfdcorr;
-                gamgam_labr.Fill(timediff0, labrEvts[i].detectorID);
+                gamgam_labr->Fill(timediff0, labrEvts[i].detectorID);
 
                 for ( size_t j = i+1 ; j < labrEvts.size() ; ++j ){
                     if ( labrEvts[j].energy < 2000 )
                         continue;
                     double timediff1 = double(labrEvts[j].timestamp - deEvt->timestamp) + labrEvts[j].cfdcorr - deEvt->cfdcorr;
-                    time_time.Fill(timediff0, timediff1);
+                    time_time->Fill(timediff0, timediff1);
 
                 }
             }
@@ -178,7 +180,7 @@ void TimingInvestigation::FillEvent(const Triggered_event &event)
             double thick = pr( de.energy + e.energy ) - pr( e.energy );
             //if ( thick < 110 || thick > 150 )
             //    continue;
-            e_time_energy[e.detectorID].Fill(e.energy, timediff);
+            e_time_energy[e.detectorID]->Fill(e.energy, timediff);
             if ( timediff > -41 && timediff < 100 ){
                 pevt.de_events.push_back(de);
             }
@@ -190,7 +192,7 @@ void TimingInvestigation::FillEvent(const Triggered_event &event)
 
     if ( !pevents.empty() ){
         for ( auto &pevt : pevents ){
-            de_mult.Fill(pevt.de_events.size());
+            de_mult->Fill(pevt.de_events.size());
             if ( pevt.de_events.size() == 1 ){
                 true_particle_events.push_back({
                                                        int(pevt.e_event.detectorID),
@@ -205,7 +207,7 @@ void TimingInvestigation::FillEvent(const Triggered_event &event)
                 auto rID1 = pevt.de_events[1].detectorID % NUM_SI_DE_TEL;
                 auto rmax = ( rID0 > rID1 ) ? rID0 : rID1;
                 auto rmin = ( rID0 <= rID1 ) ? rID0 : rID1;
-                mult_two_ring_ids.Fill(rmin+0.5, rmax+0.5);
+                mult_two_ring_ids->Fill(rmin+0.5, rmax+0.5);
 
                 // Filter out not next to each other
                 if ( rmax - rmin != 1 )
@@ -213,15 +215,15 @@ void TimingInvestigation::FillEvent(const Triggered_event &event)
 
                 auto timediff = double(pevt.de_events[1].timestamp - pevt.de_events[0].timestamp);
                 timediff += (pevt.de_events[1].cfdcorr - pevt.de_events[0].cfdcorr);
-                de_time_mult.Fill(std::abs(timediff));
+                de_time_mult->Fill(std::abs(timediff));
                 double r_back = pr(pevt.e_event.energy);
                 double thick = pr( pevt.de_events[0].energy + pevt.e_event.energy ) - r_back;
-                thick_mult.Fill(thick, 0.5);
+                thick_mult->Fill(thick, 0.5);
                 thick = pr( pevt.de_events[1].energy + pevt.e_event.energy ) - r_back;
-                thick_mult.Fill(thick, 1.5);
+                thick_mult->Fill(thick, 1.5);
                 thick = pr(pevt.de_events[0].energy + pevt.de_events[1].energy+ pevt.e_event.energy ) - r_back;
-                thick_mult.Fill(thick, 2.5);
-                thick_time.Fill(thick, timediff);
+                thick_mult->Fill(thick, 2.5);
+                thick_time->Fill(thick, timediff);
             }
         }
     }
@@ -233,17 +235,17 @@ void TimingInvestigation::FillEvent(const Triggered_event &event)
 
 
             if ( particle_event.ringID < 5 ) {
-                //gamgam_labr.Fill(timediff, l.detectorID);
+                //gamgam_labr->Fill(timediff, l.detectorID);
                 if ( l.detectorID == 16 && ( ex > 7500 && ex < 7900 ) )
-                    time_energy_labr_hoyle.Fill(l.energy, timediff);
+                    time_energy_labr_hoyle->Fill(l.energy, timediff);
             }
 
             if ( (timediff < 3 && timediff > -3) && particle_event.ringID < 5 ){
-                ex_eg_matrix.Fill(l.energy, ex);
+                ex_eg_matrix->Fill(l.energy, ex);
             }
 
-            ex_energy.Fill(ex, particle_event.ringID);
-            ede_energy.Fill(particle_event.de_energy+particle_event.e_energy, particle_event.ringID);
+            ex_energy->Fill(ex, particle_event.ringID);
+            ede_energy->Fill(particle_event.de_energy+particle_event.e_energy, particle_event.ringID);
         }
         if ( particle_event.ringID < 5 && ( ex > 7500 && ex < 7900 ) ) {
             for (auto &de: deEvts) {
@@ -257,7 +259,7 @@ void TimingInvestigation::FillEvent(const Triggered_event &event)
 
                 // Fill a coincidence spectra...
                 double timediff = time_data{de.timestamp, de.cfdcorr} - particle_event.de_time;
-                time_de_hoyle.Fill(timediff, de.detectorID);
+                time_de_hoyle->Fill(timediff, de.detectorID);
 
             }
         }
@@ -279,7 +281,7 @@ void TimingInvestigation::FillEvent(const Triggered_event &event)
         return;
 
     double thick = pr(deEvt.energy + eEvt.energy) - pr(eEvt.energy);
-    range.Fill(thick);
+    range->Fill(thick);
 
     if ( thick < 115 || thick > 145 )
         return;
@@ -288,8 +290,8 @@ void TimingInvestigation::FillEvent(const Triggered_event &event)
     if ( !eEvt.cfdfail && !deEvt.cfdfail ) {
         auto timediff = double(deEvt.timestamp - eEvt.timestamp);
         timediff += deEvt.cfdcorr - eEvt.cfdcorr;
-        de_time_energy[deEvt.detectorID % NUM_SI_DE_TEL].Fill(deEvt.energy, timediff);
-        //e_time_energy[eEvt.detectorID].Fill(eEvt.energy, timediff);
+        de_time_energy[deEvt.detectorID % NUM_SI_DE_TEL]->Fill(deEvt.energy, timediff);
+        //e_time_energy[eEvt.detectorID]->Fill(eEvt.energy, timediff);
         if (timediff > 110 || timediff < -270)
             return;
     }
@@ -314,28 +316,28 @@ void TimingInvestigation::FillEvent(const Triggered_event &event)
             timediff_gamma += labr26evt.cfdcorr - labr16evt.cfdcorr;
 
             if ( !labr16evt.cfdfail && !labr26evt.cfdfail ) {
-                gamgam_time.Fill(timediff_gamma, 2.5);
+                gamgam_time->Fill(timediff_gamma, 2.5);
                 if ( !deEvt.cfdfail ){
                     auto timediff16 = double(labr16evt.timestamp - deEvt.timestamp);
                     timediff16 += labr16evt.cfdcorr - deEvt.cfdcorr;
-                    gamgam_time.Fill(timediff16, 0.5);
+                    gamgam_time->Fill(timediff16, 0.5);
                     auto timediff26 = double(labr26evt.timestamp - deEvt.timestamp);
                     timediff26 += labr26evt.cfdcorr - deEvt.cfdcorr;
-                    gamgam_time.Fill(timediff26, 1.5);
+                    gamgam_time->Fill(timediff26, 1.5);
                     if ( (timediff16 < -10) && (timediff16 > -20) ){
-                        gamgam_satelite.Fill(timediff16, 0.5);
-                        gamgam_satelite.Fill(timediff26, 1.5);
-                        gamgam_satelite.Fill(timediff_gamma, 2.5);
+                        gamgam_satelite->Fill(timediff16, 0.5);
+                        gamgam_satelite->Fill(timediff26, 1.5);
+                        gamgam_satelite->Fill(timediff_gamma, 2.5);
                     }
                     if ( timediff_gamma < 3 && timediff_gamma > -3 ){
-                        gamgam_prompt.Fill(timediff16, 0.5);
-                        gamgam_prompt.Fill(timediff26, 1.5);
-                        gamgam_prompt.Fill(timediff_gamma, 2.5);
+                        gamgam_prompt->Fill(timediff16, 0.5);
+                        gamgam_prompt->Fill(timediff26, 1.5);
+                        gamgam_prompt->Fill(timediff_gamma, 2.5);
                     }
                     if ( (timediff16 > -3 && timediff16 < 3) ){
-                        gamgam_prompt_satelite.Fill(timediff16, 0.5);
-                        gamgam_prompt_satelite.Fill(timediff26, 1.5);
-                        gamgam_prompt_satelite.Fill(timediff_gamma, 2.5);
+                        gamgam_prompt_satelite->Fill(timediff16, 0.5);
+                        gamgam_prompt_satelite->Fill(timediff26, 1.5);
+                        gamgam_prompt_satelite->Fill(timediff_gamma, 2.5);
                     }
                 }
             }
@@ -346,8 +348,8 @@ void TimingInvestigation::FillEvent(const Triggered_event &event)
                 evt16time += labr16evt.cfdcorr - trigger->cfdcorr;
                 auto evt26time = double(labr26evt.timestamp - trigger->timestamp);
                 evt26time += labr26evt.cfdcorr - trigger->cfdcorr;
-                gamgam_time.Fill(evt16time, 0.5);
-                gamgam_time.Fill(evt26time, 1.5);
+                gamgam_time->Fill(evt16time, 0.5);
+                gamgam_time->Fill(evt26time, 1.5);
             }*/
         }
     }

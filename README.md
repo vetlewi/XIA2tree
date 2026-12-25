@@ -93,7 +93,7 @@ This will:
 - Use the YAML configuration/calibration file given with `-C`.
 - Write all histograms to `output_file.root`.
 
-If you also want all “good” events written to a TTree, enable the `-t` flag:
+If you also want every event written to a TTree, for analysis outside XIA2tree, add the `-t` flag:
 
 ```bash
 XIA2tree -i /path/to/raw/file(s) -o output_file.root -C /path/to/config_calibration_file.yaml -t
@@ -130,7 +130,7 @@ Where:
 - `-C` / `--CalibrationFile`: path to the YAML calibration/configuration file.
 - `-R` / `--RangeFile`: optional YAML file with particle range tables for thickness calculations.
 - `-u` / `--userSort`: optional path to a user sorting shared library (`.so`) implementing extra analysis.
-- `-t` / `--tree`: enable writing all selected events to a ROOT TTree in addition to histograms.
+- `-t` / `--tree`: also write every event to a ROOT TTree.
 
 The timing and event-building options are:
 

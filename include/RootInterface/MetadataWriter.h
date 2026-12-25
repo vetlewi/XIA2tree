@@ -10,11 +10,11 @@
 #include <string>
 #include <vector>
 
-namespace noroot { class Directory; }
+namespace norooto { class Directory; }
 
 struct ProcessedDataMetadata {
     std::map<std::string, size_t> processedData;
-    bool exportData(noroot::Directory &dir) const;
+    bool exportData(norooto::Directory &dir) const;
 };
 
 //! Entries the Buffer dropped because they arrived too late to be put in time order.
@@ -29,13 +29,13 @@ struct DroppedEntriesMetadata {
     };
     std::vector<Channel_t> channels;
     //! Writes the total (LateEntriesDropped) and a per-channel tree (LateEntriesDroppedPerChannel).
-    bool exportData(noroot::Directory &dir) const;
+    bool exportData(norooto::Directory &dir) const;
 };
 
 //! Writes metadata about the sort into a directory ("Metadata") of an output file.
 class MetadataWriter {
 private:
-    noroot::Directory &metaDir;
+    norooto::Directory &metaDir;
     bool written = false;
 
     ProcessedDataMetadata processedData;
@@ -50,7 +50,7 @@ private:
 
 public:
     //! Write into the subdirectory folder_name of parent (made if needed).
-    explicit MetadataWriter(noroot::Directory &parent, const char* folder_name="Metadata");
+    explicit MetadataWriter(norooto::Directory &parent, const char* folder_name="Metadata");
 
     void AddProcessedMetadata(const std::map<std::string, size_t>& map){ processedData = {map};}
     void AddDroppedEntries(const std::vector<DroppedEntriesMetadata::Channel_t>& channels){ droppedEntries = {channels}; }

@@ -6,6 +6,7 @@
 #define TDR2TREE_TASK_H
 
 #include <atomic>
+#include <ctime>
 #include <utility>
 #include <thread>
 #include <vector>
@@ -34,6 +35,7 @@ namespace Task {
         std::optional<std::exception> exception;
         size_t entries_processed = 0;
     public:
+        double cpu_seconds = 0; // CPU time of the task's thread
         virtual const char* name() = 0;
         virtual ~Base() = default;
 
@@ -73,7 +75,12 @@ namespace Task {
 
         std::pair<std::thread, Base *> ConstructThread()
         {
-            return std::make_pair(std::thread(&Base::Run, this), this);
+            return std::make_pair(std::thread([this]{
+                Run();
+                timespec ts{};
+                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+                cpu_seconds = ts.tv_sec + ts.tv_nsec * 1e-9;
+            }), this);
         }
 
     };

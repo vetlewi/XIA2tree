@@ -77,6 +77,9 @@ private:
 public:
     Triggered_event() = default;
     Triggered_event(const Triggered_event &event);
+    // Moving a vector keeps its storage, so the subvectors stay valid
+    Triggered_event(Triggered_event &&event) noexcept = default;
+    Triggered_event &operator=(Triggered_event &&event) noexcept = default;
     explicit Triggered_event(const std::vector<Entry_t> &_entries);
     explicit Triggered_event(const std::vector<Entry_t> &_entries, const Entry_t &trigger);
     explicit Triggered_event(std::vector<Entry_t> &&_entries, const Entry_t &trigger);
@@ -88,5 +91,11 @@ public:
     [[nodiscard]] subvector<Entry_t> GetRing(const size_t &ringNo);
     [[nodiscard]] std::pair<std::vector<Entry_t>, std::vector<Entry_t>> GetTrap(const size_t &ringNo) const;
 };
+
+//! Event of the entries (copied), with the trigger at index `trigger`, or none if it is negative.
+inline Triggered_event BuildEvent(const std::vector<Entry_t> &entries, int trigger)
+{
+    return ( trigger < 0 ) ? Triggered_event(entries) : Triggered_event(entries, entries[trigger]);
+}
 
 #endif //XIA2TREE_EVENT_H

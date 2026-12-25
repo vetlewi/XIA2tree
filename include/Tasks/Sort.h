@@ -117,7 +117,7 @@ namespace Task {
         CLASS_NAME(Sorter)
         //! tree_directory: where to write the tree of events, or nullptr for no tree.
         Sorter(TEventQueue_t &input, const OCL::UserConfiguration &config,
-             noroot::Directory *tree_directory = nullptr, const bool& keep_traces = false, const char *user_sort = nullptr);
+             norooto::Directory *tree_directory = nullptr, const bool& keep_traces = false, const char *user_sort = nullptr);
         ~Sorter() override = default;
         void Run() override;
         Histograms &GetHistograms() { return histograms; }
