@@ -58,7 +58,7 @@ ParticleCoincidence::ParticleCoincidence(Histograms *hist, const OCL::UserConfig
     , thickness( 0 )
     , counts( 0 )
     , de_thickness( hist->Create2D("de_thickness", "dE thickness", 1000, 0, 1000, "Thickness [um]", 8, 0, 8, "Ring #") )
-    , particle_energy( hist->Create2D("particle_energy_coincidence", "Total particle energy", 16384, 0, 16384, "Particle energy [keV]", 8, 8, 8, "Ring #") )
+    , particle_energy( hist->Create2D("particle_energy_coincidence", "Total particle energy", 16384, 0, 16384, "Particle energy [keV]", 8, 0, 8, "Ring #") )
     , excitation_energy( hist->Create2D("excitation", "Ex energy", 10000, 0, 10000, "Excitation energy [keV]", 8, 0, 8, "Ring #") )
     , exgam( hist->Create2D("exgam", "Excitation gamma spectrum", 5000, 0, 10000, "LaBr3:Ce energy [keV]", 7000, -2000, 12000, "Excitation Energy [keV]") )
     , exgam_bg( hist->Create2D("exgam_bg", "Excitation gamma spectrum", 5000, 0, 10000, "LaBr3:Ce energy [keV]", 7000, -2000, 12000, "Excitation Energy [keV]") )

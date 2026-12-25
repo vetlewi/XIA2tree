@@ -16,8 +16,10 @@ private:
     Histogram2Dp time_labr_fine;
     Histogram1Dp timediff_de;
 
-    int64_t last_ts;
-    double last_cfd;
+    // The last dE hit of the events so far
+    bool has_last = false;
+    int64_t last_ts = 0;
+    double last_cfd = 0;
 public:
     Co60CoincidenceSort(Histograms *hist);
     void FillEvent(const Triggered_event &event) override;
@@ -46,13 +48,16 @@ void Co60CoincidenceSort::FillEvent(const Triggered_event &event)
     // Get all the ede events
     auto hits_de = event.GetDetector(DetectorType::deDet);
     for ( size_t i = 1 ; i < hits_de.size() ; ++i ){
-        double tdiff = (hits_de[i]->timestamp - hits_de[i-1]->timestamp) + (hits_de[i]->cfdcorr - hits_de[i]->cfdcorr);
+        double tdiff = (hits_de[i]->timestamp - hits_de[i-1]->timestamp) + (hits_de[i]->cfdcorr - hits_de[i-1]->cfdcorr);
         timediff_de->Fill(tdiff);
     }
-    double tdiff = (hits_de[0]->timestamp - last_ts) + (hits_de[0]->cfdcorr - last_cfd);
-    timediff_de->Fill(tdiff);
-    last_ts = hits_de[hits_de.size()-1]->timestamp;
-    last_cfd = hits_de[hits_de.size()-1]->cfdcorr;
+    if ( hits_de.size() > 0 ){
+        if ( has_last )
+            timediff_de->Fill((hits_de[0]->timestamp - last_ts) + (hits_de[0]->cfdcorr - last_cfd));
+        last_ts = hits_de[hits_de.size()-1]->timestamp;
+        last_cfd = hits_de[hits_de.size()-1]->cfdcorr;
+        has_last = true;
+    }
     // Get all the labr hits
     auto hits = event.GetDetector(DetectorType::labr);
     const Entry_t *trigger = event.GetTrigger();
