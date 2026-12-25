@@ -6,7 +6,6 @@
 #include <histogram/Histogram1D.h>
 #include <histogram/Histogram2D.h>
 #include <histogram/Histograms.h>
-#include <histogram/ThreadSafeHistograms.h>
 #include <PhysicalParam/ConfigManager.h>
 #include <PhysicalParam/ParticleRange.h>
 #include <Format/event.h>
@@ -33,33 +32,33 @@ private:
     double thickness;
     long long counts;
 
-    ThreadSafeHistogram2D de_thickness;
-    ThreadSafeHistogram2D particle_energy;
-    ThreadSafeHistogram2D excitation_energy;
-    ThreadSafeHistogram2D exgam, exgam_bg, exgam_full;
-    ThreadSafeHistogram2D gamgam;
-    ThreadSafeHistogram1D part_gamgam, sum_ex_gam;
-    ThreadSafeHistogram1D gam_part_time;
+    Histogram2Dp de_thickness;
+    Histogram2Dp particle_energy;
+    Histogram2Dp excitation_energy;
+    Histogram2Dp exgam, exgam_bg, exgam_full;
+    Histogram2Dp gamgam;
+    Histogram1Dp part_gamgam, sum_ex_gam;
+    Histogram1Dp gam_part_time;
 
 public:
-    ParticleCoincidence(ThreadSafeHistograms *hist, const OCL::UserConfiguration *user_config);
+    ParticleCoincidence(Histograms *hist, const OCL::UserConfiguration *user_config);
     ~ParticleCoincidence() override = default;
     void FillEvent(const Triggered_event &event) override;
 
 };
 
 extern "C" {
-    UserSort *NewUserSort(ThreadSafeHistograms *hist, const OCL::UserConfiguration *config){
+    UserSort *NewUserSort(Histograms *hist, const OCL::UserConfiguration *config){
         return new ParticleCoincidence(hist, config);
     }
 }
 
-ParticleCoincidence::ParticleCoincidence(ThreadSafeHistograms *hist, const OCL::UserConfiguration *config)
+ParticleCoincidence::ParticleCoincidence(Histograms *hist, const OCL::UserConfiguration *config)
     : user_config( config )
     , thickness( 0 )
     , counts( 0 )
     , de_thickness( hist->Create2D("de_thickness", "dE thickness", 1000, 0, 1000, "Thickness [um]", 8, 0, 8, "Ring #") )
-    , particle_energy( hist->Create2D("particle_energy", "Total particle energy", 16384, 0, 16384, "Particle energy [keV]", 8, 8, 8, "Ring #") )
+    , particle_energy( hist->Create2D("particle_energy_coincidence", "Total particle energy", 16384, 0, 16384, "Particle energy [keV]", 8, 8, 8, "Ring #") )
     , excitation_energy( hist->Create2D("excitation", "Ex energy", 10000, 0, 10000, "Excitation energy [keV]", 8, 0, 8, "Ring #") )
     , exgam( hist->Create2D("exgam", "Excitation gamma spectrum", 5000, 0, 10000, "LaBr3:Ce energy [keV]", 7000, -2000, 12000, "Excitation Energy [keV]") )
     , exgam_bg( hist->Create2D("exgam_bg", "Excitation gamma spectrum", 5000, 0, 10000, "LaBr3:Ce energy [keV]", 7000, -2000, 12000, "Excitation Energy [keV]") )
@@ -86,20 +85,20 @@ void ParticleCoincidence::FillEvent(const Triggered_event &event)
     double etot = e_evt.energy + trigger->energy;
 
     double thick = user_config->GetRange().GetRange(etot) - user_config->GetRange().GetRange(e_evt.energy);
-    de_thickness.Fill(thick, ringID);
+    de_thickness->Fill(thick, ringID);
 
     double excitation = CalculateEx(etot*1e-3, ringID) * 1e3;
-    excitation_energy.Fill(excitation, ringID);
+    excitation_energy->Fill(excitation, ringID);
 
     std::vector<Entry_t> coincident_gammas;
     for ( const auto& labr_event : event.GetDetector(DetectorType::labr) ){
         double tdiff = double(labr_event.timestamp - trigger->timestamp) + (labr_event.cfdcorr - trigger->cfdcorr);
-        gam_part_time.Fill(tdiff);
+        gam_part_time->Fill(tdiff);
         if ( (tdiff > -4)&&(tdiff < 4) ){
             coincident_gammas.push_back(labr_event);
-            exgam.Fill(labr_event.energy, excitation);
+            exgam->Fill(labr_event.energy, excitation);
         } else if ( (tdiff - 58.5 > -4)&&(tdiff -58.5 < 4) ){
-            exgam_bg.Fill(labr_event.energy, excitation);
+            exgam_bg->Fill(labr_event.energy, excitation);
         }
     }
 
@@ -107,7 +106,7 @@ void ParticleCoincidence::FillEvent(const Triggered_event &event)
         auto max = ( coincident_gammas[0].energy > coincident_gammas[1].energy) ? coincident_gammas[0].energy : coincident_gammas[1].energy;
         auto min = ( coincident_gammas[0].energy < coincident_gammas[1].energy) ? coincident_gammas[0].energy : coincident_gammas[1].energy;
         if ( (excitation > 4650) && (excitation < 4950) )
-            gamgam.Fill(min, max);
+            gamgam->Fill(min, max);
     }
 
     double total_gamma_energy = 0;
@@ -115,11 +114,11 @@ void ParticleCoincidence::FillEvent(const Triggered_event &event)
         total_gamma_energy += entry.energy;
     }
 
-    sum_ex_gam.Fill(excitation - total_gamma_energy);
+    sum_ex_gam->Fill(excitation - total_gamma_energy);
 
     if ( (excitation - total_gamma_energy > -200) && (excitation - total_gamma_energy < 350) ){
         for ( auto &evt : coincident_gammas )
-            exgam_full.Fill(evt.energy, excitation);
+            exgam_full->Fill(evt.energy, excitation);
     }
 
     std::sort(coincident_gammas.begin(), coincident_gammas.end(),
@@ -144,7 +143,7 @@ void ParticleCoincidence::FillEvent(const Triggered_event &event)
                     if ( ((evt.energy > 2214 - 15) && (evt.energy < 2214 + 15)) ||
                          ((evt.energy > 1345 - 15) && (evt.energy < 1345 + 15)) )
                         continue;
-                    part_gamgam.Fill(evt.energy);
+                    part_gamgam->Fill(evt.energy);
                 }
             }
         }
