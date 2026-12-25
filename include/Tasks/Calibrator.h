@@ -12,19 +12,24 @@
 
 namespace Task {
 
-    class Calibrator : public Base {
+    //! Turns raw entries of either file format into calibrated ones.
+    template<typename Raw>
+    class BasicCalibrator : public Base {
     private:
         OCL::ConfigManager &calibration;
         EntryQueue_t output_queue;
-        XIAQueue_t &input_queue;
+        BatchedQueue<Raw> &input_queue;
 
     public:
-        CLASS_NAME(Calibrator)
-        Calibrator(OCL::ConfigManager &cal, XIAQueue_t &input, const size_t &capacity = 1024);
+        const char *name() override { return "Calibrator"; }
+        BasicCalibrator(OCL::ConfigManager &cal, BatchedQueue<Raw> &input);
         auto &GetQueue(){ return output_queue; }
         void Run() override;
 
     };
+
+    using Calibrator = BasicCalibrator<const XIA_base_t *>;
+    using TDRCalibrator = BasicCalibrator<TDR::Hit_t>;
 
 }
 

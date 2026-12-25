@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <iostream>
 #include <fstream>
 #include <thread>
@@ -13,6 +14,7 @@
 
 #include "Tasks/Tasks.h"
 #include "Tasks/XIAReader.h"
+#include "Tasks/TDRReader.h"
 #include "Tasks/Calibrator.h"
 #include "Tasks/Buffer.h"
 #include "Tasks/Singles.h"
@@ -54,6 +56,34 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
 
     // The tree (with -t), the metadata and the histograms all go into one file.
     const std::string output_file = options.output.value();
+
+    // The input files are XIA list mode files or TDR files, but not both.
+    auto input_files = options.input.value();
+    bool is_tdr = false;
+    try {
+        const auto n_tdr = std::count_if(input_files.begin(), input_files.end(), Task::TDRReader::IsTDRFile);
+        is_tdr = n_tdr > 0;
+        if ( is_tdr && n_tdr != std::ssize(input_files) ){
+            std::cerr << "The input has both TDR and XIA list mode files. Sort them separately." << std::endl;
+            return {};
+        }
+    } catch ( const std::exception &ex ){
+        std::cerr << ex.what() << std::endl;
+        return {};
+    }
+    if ( is_tdr ){
+        // The order from the command line suits the names of XIA files.
+        if ( !Task::TDRReader::SortFiles(input_files) ){
+            std::sort(input_files.begin(), input_files.end());
+            if ( input_files.size() > 1 )
+                std::cerr << "Warning: TDR files are not named <run>_<number>; reading them in alphabetical order." << std::endl;
+        }
+        std::cout << "Reading TDR files in this order:\n";
+        for ( const auto &file : input_files )
+            std::cout << "\t" << file << "\n";
+        std::cout << std::flush;
+    }
+
     std::vector<std::string> root_files;
     // zstd at level 5 (ROOT's default zstd setting) writes the mostly empty histograms faster
     // and far smaller than zlib. ROOT reads it since 6.20; uproot needs the `zstandard` package.
@@ -64,12 +94,27 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
                                      : norooto::Compression::Default();
     norooto::File output(output_file, output_options);
 
-    Task::XIAReader reader(options.input.value(), &progress, options.len_header.value());
-    Task::Calibrator calibrator(cal, reader.GetQueue());
+    std::unique_ptr<Task::Base> reader, calibrator;
+    Task::EntryQueue_t *calibrated = nullptr;
+    const Task::TDRReader *tdr_reader = nullptr; // set for TDR files
+    if ( is_tdr ){
+        auto r = std::make_unique<Task::TDRReader>(input_files, &progress);
+        auto c = std::make_unique<Task::TDRCalibrator>(cal, r->GetQueue());
+        calibrated = &c->GetQueue();
+        tdr_reader = r.get();
+        reader = std::move(r);
+        calibrator = std::move(c);
+    } else {
+        auto r = std::make_unique<Task::XIAReader>(input_files, &progress, options.len_header.value());
+        auto c = std::make_unique<Task::Calibrator>(cal, r->GetQueue());
+        calibrated = &c->GetQueue();
+        reader = std::move(r);
+        calibrator = std::move(c);
+    }
     // The raw stream is time-ordered; only the per-channel time_shift reorders entries, by
     // at most its spread. The margin covers the CFD fraction (measured excess <= 24 ns).
     constexpr double buffer_margin_ns = 100;
-    Task::Buffer buffer(calibrator.GetQueue(), cal.GetTimeShiftSpread() + buffer_margin_ns);
+    Task::Buffer buffer(*calibrated, cal.GetTimeShiftSpread() + buffer_margin_ns);
     // Singles see every time-ordered entry once, before grouping and triggering.
     Task::Singles singles(buffer.GetQueue(), userConfig);
     Task::Splitter splitter(singles.GetQueue(), options.SplitTime.value());
@@ -138,8 +183,8 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
 
     const auto t_start = std::chrono::steady_clock::now();
     ThreadPool<std::thread> pool;
-    pool.AddTask(&reader);
-    pool.AddTask(&calibrator);
+    pool.AddTask(reader.get());
+    pool.AddTask(calibrator.get());
     pool.AddTask(&buffer);
     pool.AddTask(&singles);
     pool.AddTask(&splitter);
@@ -155,8 +200,20 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     const auto t_sorted = std::chrono::steady_clock::now();
     MetadataWriter mdwriter(output.Root());
     auto processed = pool.GetProcessedData();
+    processed["Reader"] = reader->GetEntriesProcessed();
     processed["Sorter"] = analysis.front()->GetEntriesProcessed(); // the metadata's name for what follows the trigger
     mdwriter.AddProcessedMetadata(processed);
+    if ( tdr_reader ){
+        const auto &c = tdr_reader->GetCounters();
+        mdwriter.AddInput("TDR", {{"TDR.Blocks", c.blocks}, {"TDR.MissingBlocks", c.missing_blocks},
+                                  {"TDR.BadBlocks", c.bad_blocks}, {"TDR.UnpairedItems", c.unpaired},
+                                  {"TDR.ItemsBeforeSync", c.no_time}, {"TDR.TracesSkipped", c.traces},
+                                  {"TDR.UnknownItems", c.unknown}});
+        if ( c.bad_blocks > 0 )
+            std::cerr << "Warning: skipped " << c.bad_blocks << " of " << c.blocks << " TDR blocks that are not little endian." << std::endl;
+    } else {
+        mdwriter.AddInput("XIA");
+    }
     std::vector<DroppedEntriesMetadata::Channel_t> dropped_channels;
     for ( const auto &[address, d] : buffer.GetDroppedEntries() ){
         // Address layout as XIA_base_t::index(): (crate << 8) | (slot << 4) | channel
@@ -175,7 +232,7 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     {
         const std::chrono::duration<double> sort = t_sorted - t_start, write = std::chrono::steady_clock::now() - t_sorted;
         std::cerr << "BENCH mode=" << mode << " sort=" << sort.count() << " write=" << write.count();
-        std::vector<Task::Base *> tasks = {&reader, &calibrator, &buffer, &singles, &splitter, &trigger};
+        std::vector<Task::Base *> tasks = {reader.get(), calibrator.get(), &buffer, &singles, &splitter, &trigger};
         for ( auto &t : analysis ) tasks.push_back(t.get());
         for ( auto *t : tasks ) std::cerr << ' ' << t->name() << '=' << t->cpu_seconds << '/' << t->GetEntriesProcessed();
         std::cerr << std::endl;

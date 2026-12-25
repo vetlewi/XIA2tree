@@ -12,8 +12,16 @@
 
 namespace norooto { class Directory; }
 
+//! Entries processed per task. "Reader" is the task that reads the files, of either format.
 struct ProcessedDataMetadata {
     std::map<std::string, size_t> processedData;
+    bool exportData(norooto::Directory &dir) const;
+};
+
+//! Format of the input files, and what the reader found in them.
+struct InputMetadata {
+    std::string format;
+    std::map<std::string, int64_t> counters; //!< Written under their own names
     bool exportData(norooto::Directory &dir) const;
 };
 
@@ -38,6 +46,7 @@ private:
     norooto::Directory &metaDir;
     bool written = false;
 
+    InputMetadata input;
     ProcessedDataMetadata processedData;
     DroppedEntriesMetadata droppedEntries;
 
@@ -53,6 +62,7 @@ public:
     explicit MetadataWriter(norooto::Directory &parent, const char* folder_name="Metadata");
 
     void AddProcessedMetadata(const std::map<std::string, size_t>& map){ processedData = {map};}
+    void AddInput(const std::string &format, const std::map<std::string, int64_t> &counters = {}){ input = {format, counters}; }
     void AddDroppedEntries(const std::vector<DroppedEntriesMetadata::Channel_t>& channels){ droppedEntries = {channels}; }
     //! Write the metadata added so far. Only the first call writes.
     bool Write();

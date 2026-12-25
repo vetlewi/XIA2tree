@@ -8,7 +8,7 @@ It reads raw digitizer data, applies detector-specific calibration and time/even
 ## What XIA2tree does
 At a high level, XIA2tree:
 
-- Reads one or more raw XIA list-mode files and interprets the DAQ words.
+- Reads one or more raw XIA list-mode files, or TDR files with data from XIA modules, and interprets the DAQ words.
 - Uses a YAML configuration/calibration file to map crate/slot/channel to detector types and to apply per-channel energy/time calibration.
 - Builds time-coincident events according to user-defined trigger type, coincidence window and split time.
 - Fills a rich set of ROOT histograms (and optionally a ROOT TTree) for later offline analysis, including particle-identification plots and gamma–particle coincidences.
@@ -89,7 +89,7 @@ XIA2tree -i /path/to/raw/file(s) -o output_file.root -C /path/to/config_calibrat
 
 This will:
 
-- Read the input XIA list-mode file(s) given with `-i`.
+- Read the input file(s) given with `-i`: XIA list-mode files or TDR files, recognised by their content.
 - Use the YAML configuration/calibration file given with `-C`.
 - Write all histograms to `output_file.root`.
 
@@ -153,6 +153,7 @@ This file describes the data acquisition system, the number of detectors, which 
 
 Examples of these files are:
 
+- `cal/TDR_example.yaml` for a TDR file, with the detectors that XIA2tree has a type for.
 - `cal/LaBr250MHz.yaml` for OSCAR configured with 250 MHz XIA modules for LaBr$_3$:Ce, while the E detector was read out with a 500 MHz module.
 - `cal/LaBr500MHz.yaml` for an OSCAR setup where the LaBr$_3$:Ce detectors are read out with 500 MHz modules and all Si detectors with 250 MHz modules.
 

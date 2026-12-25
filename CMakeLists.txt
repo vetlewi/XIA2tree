@@ -89,6 +89,7 @@ configure_file(
 
 add_library(XIAfuncs
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Format/event.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Format/TDRParser.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Tasks/Buffer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Tasks/Calibrator.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Tasks/Singles.cpp
@@ -97,6 +98,7 @@ add_library(XIAfuncs
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Tasks/ParticleAnalysis.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Tasks/StepTask.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Tasks/Splitter.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Tasks/TDRReader.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Tasks/Trigger.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Tasks/XIAReader.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/RootInterface/MetadataWriter.cpp
@@ -184,7 +186,9 @@ set_target_properties(XIA2tree PROPERTIES CXX_STANDARD 20 POSITION_INDEPENDENT_C
 target_link_libraries(XIA2tree PRIVATE OCL::Histogram UserSort XIAfuncs)
 add_dependencies(XIA2tree ParticleCoincidenceSort)
 
-add_executable(FileInspector FileInspector.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/Tools/MemoryMap.cpp)
+add_executable(FileInspector FileInspector.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Format/TDRParser.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/Tools/MemoryMap.cpp)
 target_include_directories(FileInspector
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include

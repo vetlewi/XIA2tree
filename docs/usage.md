@@ -14,7 +14,7 @@ XIA2tree -i /path/to/raw/file(s) -o output.root -C /path/to/config.yaml
 
 This will:
 
-- Read one or more XIA list-mode files (given with `-i`).
+- Read one or more XIA list-mode files or TDR files (given with `-i`).
 - Use the YAML configuration/calibration file given with `-C`.
 - Write all histograms to `output.root`.
 
@@ -52,7 +52,7 @@ OPTIONS:
 #### Required options
 
 - **`-i`, `--input <input>`**
-  - One or more XIA list-mode files (`.data`, etc.).
+  - One or more XIA list-mode files (`.data`, etc.), or one or more TDR files (see “TDR files” below).
   - Example:
 
     ```bash
@@ -119,6 +119,28 @@ OPTIONS:
     - `labr`: LaBr$_3$:Ce detectors.
     - `deDet` (default): front $\Delta$E detectors.
     - `eDet`: back E-detectors.
+
+---
+
+### TDR files
+
+`XIA2tree` also reads files in the [TDR data format](https://npg.dl.ac.uk/documents/edoc504/edoc504.html) with data from XIA modules. The sort is the same as for XIA list-mode files.
+
+- TDR files are recognised by their first bytes (`EBYEDATA`); there is no option to set. TDR and XIA list-mode files can't be sorted together.
+- Files named `<run>_<number>` (`R74_0`, `R74_1`, ..., `R74_10`) are read by run and number, whatever the order given. Other names are read in alphabetical order.
+- The YAML file is written as for XIA list-mode files; see `cal/TDR_example.yaml`. A crate has slots 0 to 7: module number = crate × 8 + slot.
+- Detectors must be given one of the detector types of `XIA2tree`. There are none yet for clovers or for ring and sector silicon detectors. Leave such channels out of the YAML file; an unknown type stops the sort with an error.
+- The full 16-bit energy is used for every detector. Bit 15, which some setups use to mark a Compton veto, is not treated differently: such a hit is calibrated 32768 channels too high.
+- Traces are skipped, and there are no QDC sums. The channel layouts of CAEN, FEBEX, AIDA and R3B modules are not supported.
+
+The `Metadata` directory of the output file has `InputFormat` (`XIA` or `TDR`) and, for TDR files, what was read and what was skipped:
+
+- `TDR.Blocks`, `TDR.MissingBlocks` (gaps in the block numbers), `TDR.BadBlocks` (not little endian, skipped).
+- `TDR.UnpairedItems`: energies without a CFD value or the other way around.
+- `TDR.ItemsBeforeSync`: energy and CFD values from before the first full timestamp of their module.
+- `TDR.TracesSkipped` and `TDR.UnknownItems`.
+
+`FileInspector <file>` prints the same counts and the first hits without sorting.
 
 ---
 

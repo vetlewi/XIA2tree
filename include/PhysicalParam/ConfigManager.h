@@ -6,11 +6,14 @@
 #define CONFIGMANAGER_H
 
 #include <cstdlib>
+#include <array>
 #include <iosfwd>
+#include <utility>
 #include <vector>
 #include <PhysicalParam/DetectorTypes.h>
 #include <PhysicalParam/XIA_CFD.h>
 #include <Format/xiaformat.h>
+#include <Format/tdrformat.h>
 #include <Format/entry.h>
 
 #include <yaml-cpp/yaml.h>
@@ -84,6 +87,11 @@ namespace OCL {
             return IsKeptType(dinfo.at(xia->index()).type);
         }
 
+        //! The TDR address has room for more crates than the setup; those are not in use.
+        inline bool keep(const TDR::Hit_t &hit) const {
+            return hit.index() < dinfo.size() && IsKeptType(dinfo[hit.index()].type);
+        }
+
         //! Spread of the time calibration (time_shift) over all kept channels, in ns:
         //! the largest shift minus the smallest. Calibration can move an entry this far
         //! relative to the raw, time-ordered stream.
@@ -110,12 +118,27 @@ namespace OCL {
     public:
         inline Entry_t operator()(const XIA_base_t *raw) const
         {
-            auto *detector = &dinfo.at(raw->index());
+            return Calibrate(raw->index(), raw->timestamp(), raw->eventEnergy, raw->cfd_result, raw->finishCode,
+                             getQDC(raw), getTrace(raw));
+        }
 
-            int64_t timestamp = raw->timestamp() * (( detector->sfreq == XIA::f250MHz ) ? 8 : 10);
+        //! TDR files have no QDC sums, and their traces are not read.
+        inline Entry_t operator()(const TDR::Hit_t &raw) const
+        {
+            return Calibrate(raw.index(), raw.timestamp, raw.energy, raw.cfd, raw.fail, {}, {});
+        }
 
-            double energy = detector->CalibrateEnergy(raw->eventEnergy);
-            auto [cfdcorr, cfdres] = detector->CalibrateCFD(raw->cfd_result);
+    private:
+        //! Calibrate the raw values of a hit; the same for every file format.
+        inline Entry_t Calibrate(unsigned short address, int64_t ticks, unsigned short channel, unsigned short cfd,
+                                 bool finishflag, const std::array<uint32_t, 8> &qdc, std::vector<uint16_t> trace) const
+        {
+            auto *detector = &dinfo.at(address);
+
+            int64_t timestamp = ticks * (( detector->sfreq == XIA::f250MHz ) ? 8 : 10);
+
+            double energy = detector->CalibrateEnergy(channel);
+            auto [cfdcorr, cfdres] = detector->CalibrateCFD(cfd);
 
             timestamp += detector->timestamp_shift;
             cfdcorr += detector->cfd_shift;
@@ -123,16 +146,16 @@ namespace OCL {
             return {
                     detector->type,
                     static_cast<unsigned short>(detector->detectorID),
-                    static_cast<unsigned short>(raw->eventEnergy),
-                    static_cast<unsigned short>(raw->cfd_result),
-                    static_cast<unsigned short>(raw->index()),
+                    channel,
+                    cfd,
+                    address,
                     timestamp,
-                    raw->finishCode,
+                    finishflag,
                     energy,
                     cfdcorr,
                     cfdres,
-                    getQDC(raw),
-                    getTrace(raw)
+                    qdc,
+                    std::move(trace)
             };
         }
 
