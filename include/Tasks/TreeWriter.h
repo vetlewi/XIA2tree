@@ -11,7 +11,7 @@ namespace Task {
     class TreeWriter : public EventStep {
         ROOT::TTreeManager tree; // the file owns the tree and writes it when it closes
     public:
-        TreeWriter(noroot::Directory &directory, bool keep_traces)
+        TreeWriter(norooto::Directory &directory, bool keep_traces)
             : tree( directory, keep_traces ) {}
         const char *name() const override { return "TreeWriter"; }
         bool Process(const Triggered_event &event) override { tree.Fill(event); return true; }

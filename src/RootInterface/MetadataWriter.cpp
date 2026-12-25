@@ -2,9 +2,9 @@
 // Created by Vetle Wegner Ingeberg on 20/04/2026.
 //
 
-#include <noroot/File.h>
-#include <noroot/Parameter.h>
-#include <noroot/Tree.h>
+#include <norooto/File.h>
+#include <norooto/Parameter.h>
+#include <norooto/Tree.h>
 
 #include <cstdint>
 #include <string>
@@ -18,22 +18,22 @@
 
 // Errors writing to the file are thrown by NoROOTo; false means there was nothing to write.
 
-bool ProcessedDataMetadata::exportData(noroot::Directory &dir) const {
+bool ProcessedDataMetadata::exportData(norooto::Directory &dir) const {
     // Total number of events read from file
     if ( processedData.empty() )
         return false;
-    dir.Write(noroot::TParameter<std::int64_t>("RawEntries", static_cast<int64_t>(processedData.at("XIAReader"))));
-    dir.Write(noroot::TParameter<std::int64_t>("DroppedEvents", static_cast<int64_t>(processedData.at("Buffer")) - static_cast<int64_t>(processedData.at("Calibrator"))));
-    dir.Write(noroot::TParameter<std::int64_t>("EventsFound", static_cast<int64_t>(processedData.at("Trigger"))));
-    dir.Write(noroot::TParameter<std::int64_t>("TriggeredEvents", static_cast<int64_t>(processedData.at("Sorter"))));
+    dir.Write(norooto::TParameter<std::int64_t>("RawEntries", static_cast<int64_t>(processedData.at("XIAReader"))));
+    dir.Write(norooto::TParameter<std::int64_t>("DroppedEvents", static_cast<int64_t>(processedData.at("Buffer")) - static_cast<int64_t>(processedData.at("Calibrator"))));
+    dir.Write(norooto::TParameter<std::int64_t>("EventsFound", static_cast<int64_t>(processedData.at("Trigger"))));
+    dir.Write(norooto::TParameter<std::int64_t>("TriggeredEvents", static_cast<int64_t>(processedData.at("Sorter"))));
     return true;
 }
 
-bool DroppedEntriesMetadata::exportData(noroot::Directory &dir) const {
+bool DroppedEntriesMetadata::exportData(norooto::Directory &dir) const {
     std::int64_t total = 0;
     for ( const auto &channel : channels )
         total += channel.dropped;
-    dir.Write(noroot::TParameter<std::int64_t>("LateEntriesDropped", total));
+    dir.Write(norooto::TParameter<std::int64_t>("LateEntriesDropped", total));
 
     // One row per channel that had entries dropped (written even when empty, for scripts).
     int32_t crate, module, channel, detectorID;
@@ -60,7 +60,7 @@ bool DroppedEntriesMetadata::exportData(noroot::Directory &dir) const {
 }
 
 bool MetadataWriter::WriteString(const std::string &key, const std::string &value) {
-    metaDir.Write(noroot::TNamed(key, value));
+    metaDir.Write(norooto::TNamed(key, value));
     return true;
 }
 
@@ -69,14 +69,14 @@ bool MetadataWriter::WriteNumeric(const std::string &key, const T &value) {
     // ROOT only has dictionaries for signed TParameter types (no unsigned 64-bit),
     // so store every integer as Long64_t to get the same type on all platforms.
     if constexpr ( std::is_integral_v<T> && !std::is_same_v<T, bool> ) {
-        metaDir.Write(noroot::TParameter<std::int64_t>(key, static_cast<std::int64_t>(value)));
+        metaDir.Write(norooto::TParameter<std::int64_t>(key, static_cast<std::int64_t>(value)));
     } else {
-        metaDir.Write(noroot::TParameter<T>(key, value));
+        metaDir.Write(norooto::TParameter<T>(key, value));
     }
     return true;
 }
 
-MetadataWriter::MetadataWriter(noroot::Directory &parent, const char* folder_name)
+MetadataWriter::MetadataWriter(norooto::Directory &parent, const char* folder_name)
     : metaDir( parent.Mkdir(folder_name) )
 {
 }

@@ -5,8 +5,8 @@
 #ifndef TTREEMANAGER_H
 #define TTREEMANAGER_H
 
-#include <noroot/File.h>
-#include <noroot/Tree.h>
+#include <norooto/File.h>
+#include <norooto/Tree.h>
 
 #include <algorithm>
 #include <array>
@@ -44,7 +44,7 @@ namespace Task {
             std::array<uint16_t, TRACE_MAX_LENGTH> trace;
 
         public:
-            explicit TriggerEntry(noroot::TTree &tree, const bool& traces);
+            explicit TriggerEntry(norooto::TTree &tree, const bool& traces);
 
             inline void Fill(const Entry_t *trigger)
             {
@@ -81,7 +81,7 @@ namespace Task {
             //MultiTraceType trace; //!< Traces (if applicable) */
 
         public:
-            DetectorEntries(noroot::TTree &tree, const char *base_name, const bool& traces);
+            DetectorEntries(norooto::TTree &tree, const char *base_name, const bool& traces);
 
 
             inline void Fill(const subvector<Entry_t> &entries, const Entry_t *trigger = nullptr){
@@ -135,7 +135,7 @@ namespace Task {
          */
         class TTreeManager {
         private:
-            noroot::TTree &tree;
+            norooto::TTree &tree;
 
             details::TriggerEntry trigger;
             details::DetectorEntries deDet;
@@ -162,7 +162,7 @@ namespace Task {
         public:
 
 
-            TTreeManager(noroot::Directory &directory, const bool& traces)
+            TTreeManager(norooto::Directory &directory, const bool& traces)
                 : tree( directory.MakeTree("ocl_events", "OCL events") )
                 , trigger( tree, traces )
                 , deDet( tree, "deDet", traces )

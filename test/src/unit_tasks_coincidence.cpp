@@ -11,7 +11,7 @@
 
 #include <histogram/Histogram1D.h>
 #include <histogram/Histogram2D.h>
-#include <noroot/File.h>
+#include <norooto/File.h>
 
 #include <cstdio>
 #include <memory>
@@ -236,7 +236,7 @@ TEST_CASE("StepTask: only useful events pass the analysis, and the tree writer d
     auto input = make_input({{useful, 0}, {useless, 0}, {useful, -1}, {useful, 0}});
     const char *filename = "unit_tasks_coincidence.root";
 
-    noroot::File file(filename);
+    norooto::File file(filename);
     std::vector<double> passed;
     std::vector<Task::StepGroup> groups;
     groups.push_back(group(std::make_unique<Task::TreeWriter>(file.Root(), false)));

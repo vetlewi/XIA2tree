@@ -9,7 +9,7 @@
 
 #include "RootInterface/MetadataWriter.h"
 
-#include <noroot/File.h>
+#include <norooto/File.h>
 
 #include "Tasks/Tasks.h"
 #include "Tasks/XIAReader.h"
@@ -58,11 +58,11 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     // zstd at level 5 (ROOT's default zstd setting) writes the mostly empty histograms faster
     // and far smaller than zlib. ROOT reads it since 6.20; uproot needs the `zstandard` package.
     // If NoROOTo was built without zstd, use its default (zlib, as ROOT's TFile).
-    noroot::FileOptions output_options;
-    output_options.compression = noroot::Compression::Available(noroot::Compression::Algorithm::kZSTD)
-                                     ? noroot::Compression::ZSTD(5)
-                                     : noroot::Compression::Default();
-    noroot::File output(output_file, output_options);
+    norooto::FileOptions output_options;
+    output_options.compression = norooto::Compression::Available(norooto::Compression::Algorithm::kZSTD)
+                                     ? norooto::Compression::ZSTD(5)
+                                     : norooto::Compression::Default();
+    norooto::File output(output_file, output_options);
 
     Task::XIAReader reader(options.input.value(), &progress, options.len_header.value());
     Task::Calibrator calibrator(cal, reader.GetQueue());

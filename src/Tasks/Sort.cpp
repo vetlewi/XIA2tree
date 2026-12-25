@@ -338,7 +338,7 @@ void HistManager::AddEntry(Triggered_event &buffer)
 }
 
 Sorter::Sorter(TEventQueue_t &input, const OCL::UserConfiguration &config,
-               noroot::Directory *tree_directory, const bool& keep_traces, const char *user_sort)
+               norooto::Directory *tree_directory, const bool& keep_traces, const char *user_sort)
     : input_queue( input )
     , histograms( )
     , hm( histograms, config, user_sort )

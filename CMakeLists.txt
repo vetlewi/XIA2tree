@@ -25,16 +25,16 @@ find_package(Threads REQUIRED)
 # and -DCPM_Histogram_SOURCE=/path/to/Histogram.
 CPMAddPackage(
         NAME NoROOTo
-        VERSION 0.4.0
+        VERSION 0.5.1
         GITHUB_REPOSITORY vetlewi/NoROOTo
-        GIT_TAG v0.4.0
+        GIT_TAG v0.5.1
 )
 
 CPMAddPackage(
         NAME Histogram
-        VERSION 3.1.0
+        VERSION 4.0.0
         GITHUB_REPOSITORY vetlewi/Histogram
-        GIT_TAG v3.1.0
+        GIT_TAG v4.0.0
 )
 
 add_library(structopt INTERFACE)

@@ -33,19 +33,19 @@ std::string BranchListArray(const char *name, const char *varname, const bool &m
     return result + "[" + std::to_string(array_size) + "]/" + type;
 }
 
-void make_branch(noroot::TTree &tree, const void *addr, const char *base_name, const char *varname, const bool &mult, const char &type)
+void make_branch(norooto::TTree &tree, const void *addr, const char *base_name, const char *varname, const bool &mult, const char &type)
 {
     tree.Branch(BranchName(base_name, varname), addr, BranchList(base_name, varname, mult, type));
 }
 
-void make_branch_array(noroot::TTree &tree, const void *addr, const char *base_name, const char *varname, const bool &mult, const char &type, int array_size)
+void make_branch_array(norooto::TTree &tree, const void *addr, const char *base_name, const char *varname, const bool &mult, const char &type, int array_size)
 {
     tree.Branch(BranchName(base_name, varname), addr, BranchListArray(base_name, varname, mult, type, array_size));
 }
 
 } // namespace
 
-details::TriggerEntry::TriggerEntry(noroot::TTree &tree, const bool& traces)
+details::TriggerEntry::TriggerEntry(norooto::TTree &tree, const bool& traces)
     : ID( ), finishflag( ), adcvalue( ), timestamp( ), energy( ), cfdfail( ), cfdcorr( ), idx( ), qdc( ), trace( )
 {
     make_branch(tree, &ID, "Trigger", "ID", false, 's');
@@ -62,7 +62,7 @@ details::TriggerEntry::TriggerEntry(noroot::TTree &tree, const bool& traces)
     }
 }
 
-details::DetectorEntries::DetectorEntries(noroot::TTree &tree, const char *base_name, const bool& traces)
+details::DetectorEntries::DetectorEntries(norooto::TTree &tree, const char *base_name, const bool& traces)
     : mult( 0 ), ID( ), finishflag( ), adcvalue( ), timestamp( ), energy( ), time( ), cfdfail( ), cfdcorr( ), qdc( ),
       trace_entries( ), trace( )
 {
