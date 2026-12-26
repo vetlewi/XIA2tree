@@ -60,7 +60,7 @@ StepTask::StepTask(StepTask &previous, StepGroup _steps)
 void StepTask::Handle(Triggered_event &&event)
 {
     for ( auto &step : steps ){
-        if ( !step->Process(event) )
+        if ( !step->Handle(event) )
             return;
     }
     if ( next && next->Accepts(event) )
@@ -72,14 +72,14 @@ void StepTask::Run()
     QueueWorker worker(output_queue);
     if ( raw_input ){
         std::pair<std::vector<Entry_t>, int> entries;
-        while ( raw_input->wait_and_pop(entries) ){
+        while ( raw_input->wait_and_pop(entries, [this]{ output_queue.flush(); }) ){
             ++entries_processed;
             if ( !entries.first.empty() )
                 Handle(BuildEvent(entries.first, entries.second));
         }
     } else {
         Triggered_event event;
-        while ( input->wait_and_pop(event) ){
+        while ( input->wait_and_pop(event, [this]{ output_queue.flush(); }) ){
             ++entries_processed;
             Handle(std::move(event));
         }

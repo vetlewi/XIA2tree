@@ -20,7 +20,7 @@ void Calibrator::Run()
 {
     QueueWorker worker(output_queue);
     const XIA_base_t *xia;
-    while ( input_queue.wait_and_pop(xia) ) {
+    while ( input_queue.wait_and_pop(xia, [this]{ output_queue.flush(); }) ) {
         ++entries_processed;
 
         if ( !calibration.keep(xia) ){

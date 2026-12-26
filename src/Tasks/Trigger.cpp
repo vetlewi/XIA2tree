@@ -74,7 +74,7 @@ void Trigger::Run()
 {
     QueueWorker worker(output_queue);
     std::vector<Entry_t> input;
-    while ( input_queue.wait_and_pop(input) ) {
+    while ( input_queue.wait_and_pop(input, [this]{ output_queue.flush(); }) ) {
         ++entries_processed;
         if ( sort_type == CLI::sort_type::gap && trigger == DetectorType::any ) {
             //output_queue.enqueue(std::make_pair(input, -1));
