@@ -12,6 +12,7 @@ set(TEST_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_tasks_splitter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_tasks_triggers.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_config_manager.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_pipeline.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/integration_run_sort.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/integration_merge_files.cpp
 )
@@ -25,7 +26,7 @@ CPMAddPackage("gh:doctest/doctest@2.5.2")
 add_executable(XIA2tree_tests ${TEST_SOURCES})
 set_target_properties(XIA2tree_tests PROPERTIES CXX_STANDARD 20)
 
-target_link_libraries(XIA2tree_tests doctest::doctest XIAfuncs)
+target_link_libraries(XIA2tree_tests doctest::doctest OCL::Sort)
 
 if(ENABLE_SANITIZERS)
     target_compile_options(XIA2tree_tests PRIVATE ${SANITIZER_FLAGS})

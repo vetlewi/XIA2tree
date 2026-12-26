@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <iostream>
 #include <fstream>
 #include <thread>
@@ -14,18 +15,12 @@
 #include "Tasks/Tasks.h"
 #include "Tasks/XIAReader.h"
 #include "Tasks/Calibrator.h"
-#include "Tasks/Buffer.h"
-#include "Tasks/Singles.h"
-#include "Tasks/Splitter.h"
-#include "Tasks/Trigger.h"
-#include "Tasks/Sort.h"
-#include "Tasks/Coincidence.h"
-#include "Tasks/ParticleAnalysis.h"
-#include "Tasks/StepTask.h"
-#include "Tasks/TreeWriter.h"
-#include "Tasks/UserSortStep.h"
+#include "Tasks/Pipeline.h"
 #include <chrono>
 #include <cstdlib>
+#include <iterator>
+#include <memory>
+#include <stdexcept>
 //#include "Tasks/MTSort.h"
 
 #include "Tools/CommandLineInterface.h"
@@ -66,86 +61,35 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
 
     Task::XIAReader reader(options.input.value(), &progress, options.len_header.value());
     Task::Calibrator calibrator(cal, reader.GetQueue());
-    // The raw stream is time-ordered; only the per-channel time_shift reorders entries, by
-    // at most its spread. The margin covers the CFD fraction (measured excess <= 24 ns).
-    constexpr double buffer_margin_ns = 100;
-    Task::Buffer buffer(calibrator.GetQueue(), cal.GetTimeShiftSpread() + buffer_margin_ns);
-    // Singles see every time-ordered entry once, before grouping and triggering.
-    Task::Singles singles(buffer.GetQueue(), userConfig);
-    Task::Splitter splitter(singles.GetQueue(), options.SplitTime.value());
-    Task::Trigger trigger(splitter.GetQueue(), options.coincidenceTime.value(),
-                            options.Trigger.value(), options.sortType.value());
 
-
-    const char *user_sort = nullptr;
-    if ( options.userSort.has_value() )
-        user_sort = options.userSort->c_str();
-
+    Task::PipelineOptions pipeline_options;
+    pipeline_options.coincidence_time = options.coincidenceTime.value();
+    pipeline_options.split_time = options.SplitTime.value();
+    pipeline_options.user_sort = options.userSort.value_or("");
+    pipeline_options.tree = options.tree.value() ? &output.Root() : nullptr;
+    pipeline_options.keep_traces = options.keep_traces.value();
     // Prototype switches, for timing the split of the sorter:
-    //   XIA_MODE    = chain (default: the analysis steps in one thread, the tree in another)
-    //               | threads (every step in its own thread)
-    //               | sorter (as before the split)
+    //   XIA_MODE    = chain, threads or sorter; see Task::PipelineOptions
     //   XIA_NOWRITE : set to skip writing the histograms
     // Build with -DBATCH_EVENTS to hand over events in batches (Queue.h).
-    const char *mode_c = std::getenv("XIA_MODE");
-    const std::string mode = mode_c ? mode_c : "chain";
-    if ( mode != "chain" && mode != "threads" && mode != "sorter" ){
-        std::cerr << "Unknown XIA_MODE " << mode << std::endl;
+    if ( const char *mode = std::getenv("XIA_MODE") )
+        pipeline_options.mode = mode;
+
+    // Everything after the calibration.
+    std::unique_ptr<Task::Pipeline> pipeline;
+    try {
+        pipeline = std::make_unique<Task::Pipeline>(calibrator.GetQueue(), cal, userConfig, pipeline_options);
+    } catch ( const std::invalid_argument &ex ){
+        std::cerr << ex.what() << std::endl;
         return {};
     }
-
-    // What follows the trigger.
-    std::vector<std::unique_ptr<Task::Base>> analysis;
-    std::vector<Histograms *> analysis_histograms;
-    const bool write_tree = options.tree.value(), traces = options.keep_traces.value();
-    if ( mode == "sorter" ){
-        auto s = std::make_unique<Task::Sorter>(trigger.GetQueue(), userConfig,
-                                                write_tree ? &output.Root() : nullptr, traces, user_sort);
-        analysis_histograms.push_back(&s->GetHistograms());
-        analysis.push_back(std::move(s));
-    } else {
-        // The steps in the order they see the events. Each group runs in its own thread, so
-        // moving a step to another thread or changing the order is done here only.
-        std::vector<Task::StepGroup> groups(1);
-        auto add = [&groups](std::unique_ptr<Task::EventStep> step, bool new_thread){
-            if ( new_thread )
-                groups.emplace_back();
-            groups.back().push_back(std::move(step));
-        };
-        const bool threads = mode == "threads";
-        if ( write_tree ){ // every event, and always in its own thread
-            add(std::make_unique<Task::TreeWriter>(output.Root(), traces), true);
-            groups.emplace_back();
-        }
-        if ( user_sort ) // before the filters: a plugin gets every event, whatever the trigger
-            add(std::make_unique<Task::UserSortStep>(userConfig, user_sort), threads);
-        add(std::make_unique<Task::Coincidence>(userConfig), threads);
-        add(std::make_unique<Task::ParticleAnalysis>(userConfig), threads);
-
-        std::vector<std::unique_ptr<Task::StepTask>> tasks;
-        try {
-            tasks = Task::ConnectSteps(trigger.GetQueue(), std::move(groups));
-        } catch ( const std::invalid_argument &ex ){
-            std::cerr << ex.what() << std::endl;
-            return {};
-        }
-        for ( auto &task : tasks ){
-            for ( const auto &step : task->GetSteps() )
-                analysis_histograms.push_back(&step->GetHistograms());
-            analysis.push_back(std::move(task));
-        }
-    }
+    const auto pipeline_tasks = pipeline->GetTasks();
 
     const auto t_start = std::chrono::steady_clock::now();
     ThreadPool<std::thread> pool;
     pool.AddTask(&reader);
     pool.AddTask(&calibrator);
-    pool.AddTask(&buffer);
-    pool.AddTask(&singles);
-    pool.AddTask(&splitter);
-    pool.AddTask(&trigger);
-    for ( auto &t : analysis ) pool.AddTask(t.get());
-
+    for ( auto *t : pipeline_tasks ) pool.AddTask(t);
 
     try {
         pool.Wait();
@@ -155,10 +99,13 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     const auto t_sorted = std::chrono::steady_clock::now();
     MetadataWriter mdwriter(output.Root());
     auto processed = pool.GetProcessedData();
-    processed["Sorter"] = analysis.front()->GetEntriesProcessed(); // the metadata's name for what follows the trigger
+    // "Sorter" is the metadata's name for what follows the trigger.
+    const auto trigger = std::find_if(pipeline_tasks.begin(), pipeline_tasks.end(),
+                                      [](auto *t){ return std::string(t->name()) == "Trigger"; });
+    processed["Sorter"] = (*std::next(trigger))->GetEntriesProcessed();
     mdwriter.AddProcessedMetadata(processed);
     std::vector<DroppedEntriesMetadata::Channel_t> dropped_channels;
-    for ( const auto &[address, d] : buffer.GetDroppedEntries() ){
+    for ( const auto &[address, d] : pipeline->GetDroppedEntries() ){
         // Address layout as XIA_base_t::index(): (crate << 8) | (slot << 4) | channel
         dropped_channels.push_back({address >> 8, (address >> 4) & 0xF, address & 0xF,
                                     std::string(magic_enum::enum_name(d.type)), d.detectorID,
@@ -168,15 +115,14 @@ std::vector<std::string> RunSort(const CLI::Options &options, ProgressUI &progre
     mdwriter.Write();
 
     if ( !std::getenv("XIA_NOWRITE") ){
-        RootWriter::Write(singles.GetHistograms(), output.Root());
-        for ( auto *h : analysis_histograms ) RootWriter::Write(*h, output.Root());
+        pipeline->ReadHistograms([&output](Histograms &h){ RootWriter::Write(h, output.Root()); });
     }
     output.Close();
     {
         const std::chrono::duration<double> sort = t_sorted - t_start, write = std::chrono::steady_clock::now() - t_sorted;
-        std::cerr << "BENCH mode=" << mode << " sort=" << sort.count() << " write=" << write.count();
-        std::vector<Task::Base *> tasks = {&reader, &calibrator, &buffer, &singles, &splitter, &trigger};
-        for ( auto &t : analysis ) tasks.push_back(t.get());
+        std::cerr << "BENCH mode=" << pipeline_options.mode << " sort=" << sort.count() << " write=" << write.count();
+        std::vector<Task::Base *> tasks = {&reader, &calibrator};
+        tasks.insert(tasks.end(), pipeline_tasks.begin(), pipeline_tasks.end());
         for ( auto *t : tasks ) std::cerr << ' ' << t->name() << '=' << t->cpu_seconds << '/' << t->GetEntriesProcessed();
         std::cerr << std::endl;
     }

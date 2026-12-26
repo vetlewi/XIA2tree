@@ -41,6 +41,7 @@ The work is split into several *tasks* connected by lock-free queues and execute
   - `Task::Singles`: fills the singles energy spectra and the charge integrator spectrum from every entry once, and passes the entries on unchanged.
   - `Task::Splitter`: splits blocks into smaller time-contiguous clusters based on a split-time gap.
   - `Task::Triggers`: constructs events around trigger hits, using coincidence windows and sort type.
+  - `Task::Pipeline`: makes and connects the tasks from `Buffer` to the analysis steps. It is the same for files and live data.
   - `Task::StepTask`: runs one or more analysis steps (`Task::EventStep`) on the triggered events: the tree writer, the user plugin, and the built-in histograms.
 
 - **ROOT output** (written with NoROOTo, without ROOT)
@@ -79,7 +80,8 @@ XIAReader  ->  Calibrator  ->  Buffer  ->  Singles  ->  Splitter  ->  Triggers  
 - Each arrow represents a concurrent queue.
 - The first hops carry one item per raw entry (`XIAQueue_t`, `EntryQueue_t`). They are `BatchedQueue`s: the producer
   hands over 1024 items at a time, so the per-item cost of the hand-off (atomics, cache traffic, wake-ups) is paid once per
-  batch. Items reach the consumer when a batch is full or the queue is finished. The later hops carry whole events and
+  batch. Items reach the consumer when a batch is full, when the producer calls `flush()`, or when the queue is finished.
+  A task flushes its output whenever it has to wait for input, so nothing is held back while the input is quiet. The later hops carry whole events and
   use `SPSCBlockingQueue` directly.
 - All tasks run in parallel in a `ThreadPool`, so reading, calibration, event building and histogram filling can overlap.
 
@@ -207,7 +209,7 @@ The steps, in the order they see the events:
 | `Coincidence` | Energy, time and multiplicity spectra per detector type, in `coincidence/<det>` | events where the CFD of the trigger failed |
 | `ParticleAnalysis` | ΔE–E, thickness, excitation energy and particle–γ spectra | all but useful particle–γ events: a ΔE trigger, exactly one ΔE and one E hit in that telescope, inside the particle gate, and a LaBr hit in the prompt or background time gate |
 
-`StepTask` (`Tasks/StepTask.h`) runs a group of steps in one thread, and `ConnectSteps` connects the groups with queues. `main.cpp`
+`StepTask` (`Tasks/StepTask.h`) runs a group of steps in one thread, and `ConnectSteps` connects the groups with queues. `Pipeline.cpp`
 makes the list of groups, so adding, removing or moving a step, or giving it its own thread, is done there and not in the step. The
 environment variable `XIA_MODE` picks one of these:
 
@@ -243,7 +245,40 @@ The pipeline is designed for high throughput on multi-core machines:
 
 - Each task (reader, calibrator, buffer, singles, splitter, trigger, and each group of analysis steps) runs in its own thread.
 - Lock-free queues are used between stages to minimize contention.
-- Every analysis step has its own histograms, filled by one thread only, so they need no locks.
+- Every analysis step has its own histograms, filled by one thread only. It holds a lock while it fills them, so that another
+  thread can read them during the sort with `ReadHistograms`. Nobody else takes the lock in `XIA2tree`, so it costs little.
+
+---
+
+### Using the sort in another program
+
+`main.cpp` only reads the files, calibrates, and writes the output. Everything between is in `Task::Pipeline`
+(`Tasks/Pipeline.h`), from the Buffer to the analysis steps. Another program, such as an online sort, can use it to get exactly
+the same histograms. Add this repository with `add_subdirectory`, FetchContent or CPM, and link to `OCL::Sort`. The programs, the
+example plugins and the packaging are then left out, unless `XIA2TREE_BUILD_PROGRAMS` is `ON`.
+
+```cpp
+Task::EntryQueue_t input;
+Task::Pipeline pipeline(input, calibration, configuration);
+for ( auto *task : pipeline.GetTasks() )
+    threads.emplace_back([task]{ task->Run(); });
+
+// For every block of data:
+if ( calibration.keep(raw) )
+    input.push(calibration(raw));
+input.flush(); // at the end of the block
+
+// From any thread, at any time:
+pipeline.ReadHistograms([](Histograms &histograms){ /* copy what is needed */ });
+
+// At the end of the run:
+input.mark_as_finish(); // and join the threads
+```
+
+- Make a new `Pipeline` for every run: the clocks start at 0 again, and the Buffer drops entries that are older than what it has
+  passed on.
+- Filling waits while a reader looks at the histograms, so copy what is needed and do slow work afterwards.
+- The Buffer and the Splitter hold on to the newest hits until later ones arrive, because more could belong to them.
 
 ---
 

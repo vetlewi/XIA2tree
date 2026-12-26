@@ -45,7 +45,7 @@ void Buffer::Run()
 {
     QueueWorker worker(output_queue);
     Entry_t entry;
-    while ( input_queue.wait_and_pop(entry) ){
+    while ( input_queue.wait_and_pop(entry, [this]{ output_queue.flush(); }) ){
         ++entries_processed;
         const int64_t key = SortKey(entry);
 
