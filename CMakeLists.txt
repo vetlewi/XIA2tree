@@ -40,9 +40,9 @@ CPMAddPackage(
 
 CPMAddPackage(
         NAME Histogram
-        VERSION 4.0.0
+        VERSION 4.1.0
         GITHUB_REPOSITORY vetlewi/Histogram
-        GIT_TAG v4.0.0
+        GIT_TAG v4.1.0
 )
 
 add_library(structopt INTERFACE)
