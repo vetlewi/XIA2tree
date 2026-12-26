@@ -27,6 +27,7 @@ namespace Task {
         std::string user_sort;              //!< library with a user sort plugin; empty for none
         norooto::Directory *tree = nullptr; //!< where to write the tree of events; nullptr for no tree
         bool keep_traces = false;           //!< write traces to the tree
+        bool histograms_3d = true;          //!< 12 GB of memory; not possible to leave out with mode sorter
         //! chain: the analysis steps in one thread, the tree in another. threads: every step in its
         //! own thread. sorter: one class for everything, as before the steps.
         std::string mode = "chain";

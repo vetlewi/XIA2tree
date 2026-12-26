@@ -13,12 +13,13 @@ namespace Task {
         const OCL::UserConfiguration configuration;
         std::vector<Particle_telescope_t> telescopes;
         std::vector<Histogram2Dp> ede_spectra;
-        std::vector<Histogram3Dp> prompt_per_ring, background_per_ring;
+        std::vector<Histogram3Dp> prompt_per_ring, background_per_ring; // empty without 3D histograms
         Histogram2Dp ede_time, thickness, particle_energy, labr_energy_gated, labr_energy_cal_gated;
         Histogram2Dp alfna_prompt, alfna_background, ts_ex_above_Sn, mult_ex;
-        Histogram3Dp alfna_prompt_per_labr, alfna_background_per_labr;
+        Histogram3Dp alfna_prompt_per_labr = nullptr, alfna_background_per_labr = nullptr;
     public:
-        explicit ParticleAnalysis(const OCL::UserConfiguration &config);
+        //! The 3D histograms (particle-gamma spectra per LaBr detector) take 12 GB of memory.
+        explicit ParticleAnalysis(const OCL::UserConfiguration &config, bool histograms_3d = true);
         const char *name() const override { return "ParticleAnalysis"; }
         //! Keeps only useful particle-gamma events: a dE trigger with exactly one dE and one E
         //! hit in its telescope, inside the particle gate, and a LaBr hit in the prompt or the

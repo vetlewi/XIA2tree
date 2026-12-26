@@ -7,7 +7,7 @@ namespace {
     constexpr size_t NRINGS = NUM_SI_DE_TEL;
 }
 
-ParticleAnalysis::ParticleAnalysis(const OCL::UserConfiguration &c)
+ParticleAnalysis::ParticleAnalysis(const OCL::UserConfiguration &c, bool histograms_3d)
     : configuration( c )
     , ede_time( histograms.Create2D("ede_time", "E time spectrum", 2500, 0, 25000, "E energy [keV]", 1000, -500, 500, "Time [ns]") )
     , thickness( histograms.Create2D("thickness", "dE thickness", 1000, 0, 1000, "dE thickness [keV]", 8, 0, 8, "Ring #") )
@@ -21,10 +21,6 @@ ParticleAnalysis::ParticleAnalysis(const OCL::UserConfiguration &c)
     , ts_ex_above_Sn( histograms.Create2D("ts_ex_above_Sn", "Time spectra (LaBr) above Sn", 30000, -1500, 1500, "Time [ns]",
                                  NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID") )
     , mult_ex( histograms.Create2D("mult_ex", "Multiplicity as function of Ex (± 10 ns)", 15000, 0, 15000, "Excitation energy [keV]", 20, 0, 20, "Multiplicity") )
-    , alfna_prompt_per_labr( histograms.Create3D("alfna_prompt_per_labr", "Particle - gamma coincidence", 1500, 0, 15000, "E gamma [keV]",
-                                        1700, -2000, 15000, "Excitation [keV]", NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID") )
-    , alfna_background_per_labr( histograms.Create3D("alfna_background_per_labr", "Particle - gamma coincidence", 1500, 0, 15000, "E gamma [keV]",
-                                            1700, -2000, 15000, "Excitation [keV]", NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID") )
 {
     for ( size_t i = 0 ; i < NUM_SI_E_DET ; ++i )
         telescopes.emplace_back(histograms, i);
@@ -32,10 +28,20 @@ ParticleAnalysis::ParticleAnalysis(const OCL::UserConfiguration &c)
         const auto n = std::to_string(i);
         ede_spectra.push_back(histograms.Create2D("ede_spectra_f"+n, "Particle identification, ring "+n, 2500, 0, 25000, "E energy [keV]",
                                          1500, 0, 15000, "#Delta E energy [keV]"));
-        prompt_per_ring.push_back(histograms.Create3D("alfna_prompt_per_labr_f"+n, "Particle - gamma coincidence", 1500, 0, 15000, "E gamma [keV]",
-                                             1700, 0, 17000, "Excitation [keV]", NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"));
-        background_per_ring.push_back(histograms.Create3D("alfna_background_per_labr_f"+n, "Particle - gamma coincidence", 1500, 0, 15000, "E gamma [keV]",
-                                                 1700, 0, 17000, "Excitation [keV]", NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID"));
+    }
+    if ( !histograms_3d )
+        return;
+
+    auto per_labr = [this](const std::string &name, double ex_min, double ex_max){
+        return histograms.Create3D(name, "Particle - gamma coincidence", 1500, 0, 15000, "E gamma [keV]",
+                                   1700, ex_min, ex_max, "Excitation [keV]", NUM_LABR_DETECTORS, 0, NUM_LABR_DETECTORS, "Detector ID");
+    };
+    alfna_prompt_per_labr = per_labr("alfna_prompt_per_labr", -2000, 15000);
+    alfna_background_per_labr = per_labr("alfna_background_per_labr", -2000, 15000);
+    for ( size_t i = 0 ; i < NRINGS ; ++i ){
+        const auto n = std::to_string(i);
+        prompt_per_ring.push_back(per_labr("alfna_prompt_per_labr_f"+n, 0, 17000));
+        background_per_ring.push_back(per_labr("alfna_background_per_labr_f"+n, 0, 17000));
     }
 }
 
@@ -79,15 +85,19 @@ bool ParticleAnalysis::Process(const Triggered_event &event)
         if ( par.IsPrompt(time) ){
             has_gamma = true;
             alfna_prompt->Fill(g.energy, Ex);
-            alfna_prompt_per_labr->Fill(g.energy, Ex, g.detectorID);
-            prompt_per_ring[ringID]->Fill(g.energy, etot, g.detectorID);
+            if ( alfna_prompt_per_labr ){
+                alfna_prompt_per_labr->Fill(g.energy, Ex, g.detectorID);
+                prompt_per_ring[ringID]->Fill(g.energy, etot, g.detectorID);
+            }
             labr_energy_gated->Fill(g.adcvalue, g.detectorID);
             labr_energy_cal_gated->Fill(g.energy, g.detectorID);
         } else if ( par.IsBackground(time) ){
             has_gamma = true;
             alfna_background->Fill(g.energy, Ex);
-            alfna_background_per_labr->Fill(g.energy, Ex, g.detectorID);
-            background_per_ring[ringID]->Fill(g.energy, etot, g.detectorID);
+            if ( alfna_background_per_labr ){
+                alfna_background_per_labr->Fill(g.energy, Ex, g.detectorID);
+                background_per_ring[ringID]->Fill(g.energy, etot, g.detectorID);
+            }
         }
     }
     mult_ex->Fill(Ex, 0); // as today: the multiplicity is never counted

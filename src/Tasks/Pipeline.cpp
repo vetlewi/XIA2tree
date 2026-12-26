@@ -26,6 +26,8 @@ Pipeline::Pipeline(EntryQueue_t &input, const OCL::ConfigManager &calibration,
 {
     if ( options.mode != "chain" && options.mode != "threads" && options.mode != "sorter" )
         throw std::invalid_argument("Unknown mode " + options.mode);
+    if ( options.mode == "sorter" && !options.histograms_3d )
+        throw std::invalid_argument("The mode sorter always has 3D histograms");
 
     histogram_readers.emplace_back([this](const auto &reader){ singles.ReadHistograms(reader); });
     const char *user_sort = options.user_sort.empty() ? nullptr : options.user_sort.c_str();
@@ -53,7 +55,7 @@ Pipeline::Pipeline(EntryQueue_t &input, const OCL::ConfigManager &calibration,
     if ( user_sort ) // before the filters: a plugin gets every event, whatever the trigger
         add(std::make_unique<UserSortStep>(config, user_sort), threads);
     add(std::make_unique<Coincidence>(config), threads);
-    add(std::make_unique<ParticleAnalysis>(config), threads);
+    add(std::make_unique<ParticleAnalysis>(config, options.histograms_3d), threads);
 
     for ( auto &task : ConnectSteps(trigger.GetQueue(), std::move(groups)) ){
         for ( const auto &step : task->GetSteps() )

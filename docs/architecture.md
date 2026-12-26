@@ -259,7 +259,9 @@ example plugins and the packaging are then left out, unless `XIA2TREE_BUILD_PROG
 
 ```cpp
 Task::EntryQueue_t input;
-Task::Pipeline pipeline(input, calibration, configuration);
+Task::PipelineOptions options;
+options.histograms_3d = false; // saves 12 GB of memory
+Task::Pipeline pipeline(input, calibration, configuration, options);
 for ( auto *task : pipeline.GetTasks() )
     threads.emplace_back([task]{ task->Run(); });
 

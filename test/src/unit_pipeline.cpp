@@ -69,6 +69,7 @@ struct RunningPipeline {
     {
         Task::PipelineOptions options;
         options.mode = mode;
+        options.histograms_3d = ( mode == "sorter" ); // as in an online sort
         return options;
     }
 
@@ -161,6 +162,24 @@ TEST_CASE("Pipeline: histograms can be read and reset while they are filled")
         p.pipeline.ReadHistograms([](Histograms &h){ h.ResetAll(); });
         CHECK(p.Entries()["singles/labr/energy_labr"] == 0);
     }
+}
+
+TEST_CASE("Pipeline: 3D histograms can be left out")
+{
+    ParticleRange range;
+    OCL::ConfigManager calibration(YAML::Load(setup));
+    OCL::UserConfiguration config(YAML::Load(setup), deDet, CLI::sort_type::coincidence, range);
+    Task::EntryQueue_t input;
+    Task::PipelineOptions options;
+    options.histograms_3d = false;
+    Task::Pipeline pipeline(input, calibration, config, options);
+    size_t n2d = 0, n3d = 0;
+    pipeline.ReadHistograms([&](Histograms &h){ n2d += h.GetAll2D().size(); n3d += h.GetAll3D().size(); });
+    CHECK(n2d > 0);
+    CHECK(n3d == 0);
+
+    options.mode = "sorter";
+    CHECK_THROWS_AS(Task::Pipeline(input, calibration, config, options), std::invalid_argument);
 }
 
 TEST_CASE("Pipeline: an unknown mode is refused")
