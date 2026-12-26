@@ -7,7 +7,7 @@ function(get_version_from_git)
 
     execute_process(
             COMMAND ${GIT_EXECUTABLE} describe --tags --always
-            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+            WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
             OUTPUT_VARIABLE GIT_TAG
             OUTPUT_STRIP_TRAILING_WHITESPACE
             RESULT_VARIABLE GIT_RESULT
@@ -20,7 +20,7 @@ function(get_version_from_git)
 
     execute_process(
             COMMAND ${GIT_EXECUTABLE} rev-parse --short=7 HEAD
-            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+            WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
             OUTPUT_VARIABLE GIT_COMMIT_SHORT_HASH
             OUTPUT_STRIP_TRAILING_WHITESPACE
             RESULT_VARIABLE GIT_HASH_RESULT

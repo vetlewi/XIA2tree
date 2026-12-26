@@ -12,7 +12,9 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <map>
+#include <mutex>
 
 namespace OCL {
     class UserConfiguration;
@@ -48,6 +50,7 @@ namespace Task {
         EntryQueue_t &input_queue;
         EntryQueue_t output_queue;
         Histograms histograms;
+        std::mutex histogram_mutex;
         std::array<Spectra_t, DetectorType::unused + 1> spectra; //!< Indexed by DetectorType
         Histogram1Dp chargeIntegrator; //!< qint entries per second of timestamp
 
@@ -64,6 +67,12 @@ namespace Task {
 
         //! The singles spectra. Read them only after Run() has finished.
         Histograms &GetHistograms() { return histograms; }
+
+        //! Call `reader` with the spectra. Safe while Run() is running, which waits meanwhile.
+        void ReadHistograms(const std::function<void(Histograms &)> &reader){
+            std::lock_guard lock(histogram_mutex);
+            reader(histograms);
+        }
 
         //! Name used in the spectra of a detector type ("labr", "si_de", ...), or nullptr
         //! for types that have no spectra.

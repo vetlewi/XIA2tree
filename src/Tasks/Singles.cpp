@@ -90,9 +90,12 @@ void Singles::Run()
 {
     QueueWorker worker(output_queue);
     Entry_t entry;
-    while ( input_queue.wait_and_pop(entry) ){
+    while ( input_queue.wait_and_pop(entry, [this]{ output_queue.flush(); }) ){
         ++entries_processed;
-        Fill(entry);
+        {
+            std::lock_guard lock(histogram_mutex);
+            Fill(entry);
+        }
         // Entry filters go here, before the entry is passed on.
         output_queue.push(std::move(entry));
     }

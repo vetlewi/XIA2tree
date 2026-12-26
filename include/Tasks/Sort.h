@@ -6,6 +6,7 @@
 #define SORT_H
 
 #include <functional>
+#include <mutex>
 
 #include <histogram/ThreadSafeHistograms.h>
 #include <UserSort/UserSortManager.h>
@@ -108,6 +109,7 @@ namespace Task {
     {
     private:
         Histograms histograms;
+        std::mutex histogram_mutex;
         TEventQueue_t &input_queue;
         HistManager hm;
         const OCL::UserConfiguration& userConfig;
@@ -121,6 +123,12 @@ namespace Task {
         ~Sorter() override = default;
         void Run() override;
         Histograms &GetHistograms() { return histograms; }
+
+        //! Call `reader` with the histograms. Safe while Run() is running, which waits meanwhile.
+        void ReadHistograms(const std::function<void(Histograms &)> &reader){
+            std::lock_guard lock(histogram_mutex);
+            reader(histograms);
+        }
     };
 };
 

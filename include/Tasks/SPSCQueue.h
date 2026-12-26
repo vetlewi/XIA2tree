@@ -105,6 +105,18 @@ public:
         }
     }
 
+    //! As wait_and_pop(), but calls `on_idle` before it starts to wait for the producer.
+    template<typename F>
+    bool wait_and_pop(T& out, F &&on_idle) {
+        if (try_pop(out))
+            return true;
+        on_idle();
+        return wait_and_pop(out);
+    }
+
+    //! Entries are always visible at once; this is only here to match BatchedQueue.
+    void flush() {}
+
     // Called by the producer once it will push no more entries. The finish flag lives
     // in tail_ itself so that setting it changes the value and wakes a blocked consumer
     // (notify on an unchanged atomic does not release std::atomic::wait()).

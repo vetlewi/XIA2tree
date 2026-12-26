@@ -353,6 +353,7 @@ void Sorter::Run() {
         ++entries_processed;
         if ( entries.first.empty() )
             continue;
+        std::lock_guard lock(histogram_mutex);
         if ( userConfig.GetSortType() == CLI::sort_type::gap ){
             if ( entries.second > 0 )
                 continue;

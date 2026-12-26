@@ -22,7 +22,7 @@ void BasicCalibrator<Raw>::Run()
 {
     QueueWorker worker(output_queue);
     Raw raw;
-    while ( input_queue.wait_and_pop(raw) ) {
+    while ( input_queue.wait_and_pop(raw, [this]{ output_queue.flush(); }) ) {
         ++entries_processed;
 
         if ( !calibration.keep(raw) ){
