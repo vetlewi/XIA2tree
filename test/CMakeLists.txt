@@ -12,6 +12,7 @@ set(TEST_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_tasks_splitter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_tasks_triggers.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_config_manager.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_tdr.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/unit_pipeline.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/integration_run_sort.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/integration_merge_files.cpp

@@ -1,0 +1,54 @@
+# Example for a TDR file: the two large LaBr detectors and the RF signal of experiment PR282,
+# with the calibration made for run 75.
+#
+# - The setup is written as for XIA list mode files. TDR modules are numbered crate * 8 + slot,
+#   with slot 0 to 7. In that experiment the first module of each crate is slot 2.
+# - Channels that are not listed are left out of the sort. The detector types known today have no
+#   entry for clovers, small LaBr detectors or ring and sector silicon detectors, so those
+#   channels are left out here.
+setup:
+  detectors:
+    labr: 2
+    deDet: 0
+    eDet: 0
+    eGuard: 0
+    ppac: 0
+    oscarF: 0
+    oscarB: 0
+
+  crates:
+    - crate: 0
+      slots:
+        - slot: 7
+          channels: 16
+          speed: 500
+          bits: 12
+          detectors:
+            - channel: 1
+              type: rfchan
+              detectorID: 0
+    - crate: 1
+      slots:
+        - slot: 2
+          channels: 16
+          speed: 500
+          bits: 14
+          detectors:
+            - channel: 6
+              type: labr
+              detectorID: 0
+            - channel: 7
+              type: labr
+              detectorID: 1
+
+calibration:
+  labr:
+    quad: [0, 0]
+    gain: [0.675, 0.861]
+    shift: [-30.969, -11.287]
+    time_shift: [815.234, 820.903]
+  rfchan:
+    quad: [0]
+    gain: [1]
+    shift: [0]
+    time_shift: [0]

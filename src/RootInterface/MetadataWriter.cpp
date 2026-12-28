@@ -22,10 +22,19 @@ bool ProcessedDataMetadata::exportData(norooto::Directory &dir) const {
     // Total number of events read from file
     if ( processedData.empty() )
         return false;
-    dir.Write(norooto::TParameter<std::int64_t>("RawEntries", static_cast<int64_t>(processedData.at("XIAReader"))));
+    dir.Write(norooto::TParameter<std::int64_t>("RawEntries", static_cast<int64_t>(processedData.at("Reader"))));
     dir.Write(norooto::TParameter<std::int64_t>("DroppedEvents", static_cast<int64_t>(processedData.at("Buffer")) - static_cast<int64_t>(processedData.at("Calibrator"))));
     dir.Write(norooto::TParameter<std::int64_t>("EventsFound", static_cast<int64_t>(processedData.at("Trigger"))));
     dir.Write(norooto::TParameter<std::int64_t>("TriggeredEvents", static_cast<int64_t>(processedData.at("Sorter"))));
+    return true;
+}
+
+bool InputMetadata::exportData(norooto::Directory &dir) const {
+    if ( format.empty() )
+        return false;
+    dir.Write(norooto::TNamed("InputFormat", format));
+    for ( const auto &[name, count] : counters )
+        dir.Write(norooto::TParameter<std::int64_t>(name, count));
     return true;
 }
 
@@ -117,6 +126,7 @@ bool MetadataWriter::Write() {
     if ( written )
         return true;
     written = true;
+    input.exportData(metaDir);
     if (!processedData.exportData(metaDir)) return false;
     return droppedEntries.exportData(metaDir);
 }

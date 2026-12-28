@@ -9,6 +9,7 @@
 #include <Format/entry.h>
 #include <Format/event.h>
 #include <Format/xiaformat.h>
+#include <Format/tdrformat.h>
 
 #include "SPSCQueue.h"
 #include "BatchedQueue.h"
@@ -29,6 +30,7 @@ namespace Task {
 
     // One item per raw entry on these hops, so they are batched (see BatchedQueue).
     using XIAQueue_t = BatchedQueue<const XIA_base_t *>;
+    using TDRQueue_t = BatchedQueue<TDR::Hit_t>;
     using EntryQueue_t = BatchedQueue<Entry_t>;
     using EventQueue_t = SPSCBlockingQueue<std::vector<Entry_t>, SIZE>;
 #ifdef BATCH_EVENTS // Prototype: hand over events in batches too

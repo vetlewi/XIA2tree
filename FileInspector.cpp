@@ -11,6 +11,7 @@
 #include <cstdint>
 
 #include "xiaformat.h"
+#include "TDRParser.h"
 #include "MemoryMap.h"
 
 struct trace_word {
@@ -18,13 +19,44 @@ struct trace_word {
     uint16_t sample1;
 };
 
+// Summary of a TDR file, with its first hits.
+int InspectTDR(const IO::MemoryMap &map)
+{
+    uint64_t shown = 0;
+    TDR::Parser parser([&shown](const TDR::Hit_t &hit){
+        if ( shown++ >= 10 )
+            return;
+        std::cout << "Hit: Crate #: " << ( hit.address >> 8 ) << " Slot #: " << ( ( hit.address >> 4 ) & 0xF );
+        std::cout << " Channel #: " << ( hit.address & 0xF ) << " Timestamp: " << hit.timestamp;
+        std::cout << " Energy: " << hit.energy << " CFD: " << hit.cfd;
+        std::cout << " Fail: " << std::boolalpha << hit.fail << std::endl;
+    });
+    const auto *end = map.GetPtr() + map.GetSize();
+    std::cout << "TDR file, size (bytes): " << map.GetSize() << std::endl;
+    for ( const auto *pos = TDR::Parser::FindBlock(map.GetPtr(), end) ; pos < end ; )
+        pos = parser.ParseBlock(pos, end);
+    parser.Finish();
+
+    const auto &c = parser.GetCounters();
+    std::cout << "Blocks: " << c.blocks << " (missing: " << c.missing_blocks << ", bad: " << c.bad_blocks << ")" << std::endl;
+    std::cout << "Hits: " << c.hits << std::endl;
+    std::cout << "Unpaired energy or CFD items: " << c.unpaired << std::endl;
+    std::cout << "Items before the first SYNC of their module: " << c.no_time << std::endl;
+    std::cout << "Traces: " << c.traces << std::endl;
+    std::cout << "Unknown items: " << c.unknown << std::endl;
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
     if (argc != 2) {
         std::cerr << "Usage: FileInspector filename" << std::endl;
+        return 1;
     }
 
     // Open and memory map the file
     IO::MemoryMap map(argv[1]);
+    if ( TDR::IsTDR(map.GetPtr(), map.GetSize()) )
+        return InspectTDR(map);
     const auto *begin = map.GetPtr<uint32_t>();
     const auto *end = begin + map.GetSize<uint32_t>();
     const auto *pos = begin;

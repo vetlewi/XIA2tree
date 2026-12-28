@@ -8,7 +8,7 @@ This document explains how data flows through `XIA2tree`, from raw XIA list-mode
 
 At a high level, `XIA2tree`:
 
-- Reads raw XIA list-mode data files (32-bit words from XIA digitizers).
+- Reads raw XIA list-mode data files (32-bit words from XIA digitizers), or TDR files with data from XIA modules.
 - Converts raw data into calibrated detector hits using a YAML configuration/calibration file.
 - Groups hits into time-ordered clusters and then into events, based on coincidence windows and split times.
 - Performs physics analysis (particle identification, excitation energy, gamma–particle coincidences, etc.).
@@ -31,11 +31,13 @@ The work is split into several *tasks* connected by lock-free queues and execute
 
 - **Data model**
   - `XIA_base_t`: low-level representation of a raw XIA event word.
+  - `TDR::Hit_t`: the raw values of a hit from a TDR file.
   - `Entry_t`: calibrated detector hit (detector type, ID, calibrated energy, corrected time, etc.).
   - `Triggered_event`: a collection of `Entry_t` belonging to one event, plus information about which hit acted as the trigger (if any).
 
 - **Pipeline tasks**
   - `Task::XIAReader`: reads raw XIA data from disk and produces a stream of `XIA_base_t` pointers.
+  - `Task::TDRReader`: takes the place of `XIAReader` for TDR files, and produces a stream of `TDR::Hit_t`.
   - `Task::Calibrator`: converts each raw word into a calibrated `Entry_t` using `OCL::ConfigManager`.
   - `Task::Buffer`: time-orders hits within a small window set by the `time_shift` spread, dropping (and counting) hits that arrive too late.
   - `Task::Singles`: fills the singles energy spectra and the charge integrator spectrum from every entry once, and passes the entries on unchanged.
@@ -96,9 +98,15 @@ For each file:
 - `XIAReader` scans the mapped region and, for each XIA event word/header, enqueues a pointer to it in its output queue.
 - The task can run with or without progress UI, but its logical output is the same: a stream of raw XIA words.
 
+For TDR files, `TDRReader` does this step and produces `TDR::Hit_t`. Its parser (`TDR::Parser`):
+
+- Puts together the energy and CFD items of a hit, also across blocks, but not where blocks are missing.
+- Hands out hits in the order of their energy items, which is the time order.
+- Finds the full timestamp. An item has only the lowest 28 bits, which roll over every 2.7 s (100 MHz). The rest comes from the SYNC items of the module, but the first hits after a rollover come before the next SYNC. The parser therefore takes the timestamp closest to the last known time of the module.
+
 #### 4. Calibrator: raw → calibrated hits
 
-- **Input**: queue of `const XIA_base_t*` from `XIAReader`.
+- **Input**: queue of `const XIA_base_t*` from `XIAReader`, or of `TDR::Hit_t` from `TDRReader` (`TDRCalibrator`). Both go through the same calibration.
 - **Output**: queue of `Entry_t`.
 
 For each raw XIA word:

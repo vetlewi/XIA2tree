@@ -9,27 +9,32 @@
 
 using namespace Task;
 
-Calibrator::Calibrator(OCL::ConfigManager &cal, XIAQueue_t &input, const size_t &capacity)
+template<typename Raw>
+BasicCalibrator<Raw>::BasicCalibrator(OCL::ConfigManager &cal, BatchedQueue<Raw> &input)
     : calibration( cal )
+    , output_queue( )
     , input_queue( input )
-    , output_queue( /*capacity*/ )
 {
 }
 
-void Calibrator::Run()
+template<typename Raw>
+void BasicCalibrator<Raw>::Run()
 {
     QueueWorker worker(output_queue);
-    const XIA_base_t *xia;
-    while ( input_queue.wait_and_pop(xia, [this]{ output_queue.flush(); }) ) {
+    Raw raw;
+    while ( input_queue.wait_and_pop(raw, [this]{ output_queue.flush(); }) ) {
         ++entries_processed;
 
-        if ( !calibration.keep(xia) ){
+        if ( !calibration.keep(raw) ){
             continue;
         }
 
-        Entry_t entry = calibration(xia);
+        Entry_t entry = calibration(raw);
         output_queue.push(entry);
     }
     output_queue.mark_as_finish();
     is_done = true;
 }
+
+template class Task::BasicCalibrator<const XIA_base_t *>;
+template class Task::BasicCalibrator<TDR::Hit_t>;
